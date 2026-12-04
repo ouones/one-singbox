@@ -280,10 +280,82 @@ sni_wget_detect_max_redirect() {
     fi
 }
 
+# Identify a known public CDN / cloud edge platform from lowercased HEAD
+# response headers. Prints the platform name, or nothing for ordinary origins.
+sni_edge_platform_from_headers() {
+    local headers=${1,,} line
+    while IFS= read -r line; do
+        line=${line%$'\r'}
+        if [[ $line =~ ^[[:space:]]*cf-ray: ]] ||
+            [[ $line =~ ^[[:space:]]*server:[[:space:]]*cloudflare ]]; then
+            printf 'Cloudflare\n'
+            return 0
+        fi
+        if [[ $line =~ ^[[:space:]]*x-amz-cf-(id|pop): ]] ||
+            { [[ $line =~ ^[[:space:]]*(via|x-cache|server): ]] && [[ $line == *cloudfront* ]]; }; then
+            printf 'AWS CloudFront\n'
+            return 0
+        fi
+        if [[ $line =~ ^[[:space:]]*server:[[:space:]]*amazons3 ]] ||
+            [[ $line =~ ^[[:space:]]*x-amz-(request-id|id-2): ]] ||
+            [[ $line =~ ^[[:space:]]*x-amzn-(requestid|trace-id): ]]; then
+            printf 'AWS 边缘托管\n'
+            return 0
+        fi
+        if [[ $line =~ ^[[:space:]]*x-fastly-request-id: ]] ||
+            [[ $line =~ ^[[:space:]]*fastly-restarts: ]] ||
+            [[ $line =~ ^[[:space:]]*x-served-by:.*cache- ]]; then
+            printf 'Fastly\n'
+            return 0
+        fi
+        if [[ $line =~ ^[[:space:]]*server:[[:space:]]*akamaighost ]] ||
+            [[ $line =~ ^[[:space:]]*x-akamai-transformed: ]] ||
+            [[ $line =~ ^[[:space:]]*akamai-grn: ]] ||
+            [[ $line =~ ^[[:space:]]*x-akamai-request-id: ]]; then
+            printf 'Akamai\n'
+            return 0
+        fi
+        if [[ $line =~ ^[[:space:]]*x-(azure-ref|msedge-ref|fd-healthprobe): ]]; then
+            printf 'Azure Front Door/Edge\n'
+            return 0
+        fi
+        if [[ $line =~ ^[[:space:]]*via:.*google ]] ||
+            [[ $line =~ ^[[:space:]]*server:[[:space:]]*(gws|gfe|sffe|esf)([[:space:]/]|$) ]]; then
+            printf 'Google Cloud CDN/GFE\n'
+            return 0
+        fi
+        if [[ $line =~ ^[[:space:]]*server:[[:space:]]*sucuri ]] ||
+            [[ $line =~ ^[[:space:]]*x-sucuri-id: ]]; then
+            printf 'Sucuri\n'
+            return 0
+        fi
+        if [[ $line =~ ^[[:space:]]*x-iinfo: ]] ||
+            [[ $line =~ ^[[:space:]]*x-cdn:.*(imperva|incapsula) ]]; then
+            printf 'Imperva/Incapsula\n'
+            return 0
+        fi
+        if [[ $line =~ ^[[:space:]]*server:[[:space:]]*netlify ]] ||
+            [[ $line =~ ^[[:space:]]*x-nf-request-id: ]]; then
+            printf 'Netlify\n'
+            return 0
+        fi
+        if [[ $line =~ ^[[:space:]]*server:[[:space:]]*vercel ]] ||
+            [[ $line =~ ^[[:space:]]*x-vercel-id: ]]; then
+            printf 'Vercel\n'
+            return 0
+        fi
+        if [[ $line =~ ^[[:space:]]*server:[[:space:]]*bunnycdn ]]; then
+            printf 'BunnyCDN\n'
+            return 0
+        fi
+    done <<<"$headers"
+    return 0
+}
+
 # Non-redirect HEAD probe detail.
-# Prints "ok", "cf-ray", "cf-server", or "head-fail".
-sni_probe_non_cf_detail() {
-    local host=$1 headers url
+# Prints "ok", "edge <platform>", or "head-fail".
+sni_probe_edge_detail() {
+    local host=$1 headers url platform
     local -a opts=(--no-check-certificate -q -S --spider -T "$_sni_head_timeout" -t 1)
     [[ $host ]] || return 1
     sni_wget_detect_max_redirect
@@ -296,21 +368,18 @@ sni_probe_non_cf_detail() {
         printf 'head-fail\n'
         return 0
     fi
-    if [[ ${headers,,} == *'cf-ray:'* ]]; then
-        printf 'cf-ray\n'
-        return 0
-    fi
-    if [[ ${headers,,} =~ server:[[:space:]]*cloudflare ]]; then
-        printf 'cf-server\n'
+    platform=$(sni_edge_platform_from_headers "$headers")
+    if [[ $platform ]]; then
+        printf 'edge %s\n' "$platform"
         return 0
     fi
     printf 'ok\n'
 }
 
-# Non-redirect HEAD probe; reject Cloudflare edge headers.
-sni_probe_non_cf() {
+# Non-redirect HEAD probe; reject public CDN / cloud edge responses.
+sni_probe_edge() {
     local host=$1 state
-    state=$(sni_probe_non_cf_detail "$host") || return 1
+    state=$(sni_probe_edge_detail "$host") || return 1
     [[ $state == ok ]]
 }
 
@@ -319,7 +388,7 @@ sni_local_fast_screen() {
     local host=$1 rtt
     [[ $host ]] || return 1
     rtt=$(sni_probe_tls13_h2 "$host") || return 1
-    sni_probe_non_cf "$host" || return 1
+    sni_probe_edge "$host" || return 1
     printf '%s\n' "$rtt"
 }
 
@@ -495,7 +564,7 @@ _sni_check_line() {
 # passes without risk warnings; public-probe failures degrade to a skip note.
 sni_quad_check() {
     local domain=$1
-    local tls_detail tls_state rtt noncf_state measurement results_count probe_status status_code resolved_ip country risk
+    local tls_detail tls_state rtt edge_state edge_platform measurement results_count probe_status status_code resolved_ip country risk
     local degraded=0
     local -a risks=()
 
@@ -521,22 +590,19 @@ sni_quad_check() {
         ;;
     esac
 
-    noncf_state=$(sni_probe_non_cf_detail "$domain") || noncf_state=
-    case $noncf_state in
+    edge_state=$(sni_probe_edge_detail "$domain") || edge_state=
+    case $edge_state in
     ok)
-        _sni_check_line 2 '非 Cloudflare' '通过'
+        _sni_check_line 2 '非公共 CDN / 云边缘' '通过'
         ;;
-    cf-ray)
-        _sni_check_line 2 '非 Cloudflare' '告警' '发现 Cloudflare cf-ray 响应头'
-        risks+=('使用 Cloudflare (cf-ray)')
-        ;;
-    cf-server)
-        _sni_check_line 2 '非 Cloudflare' '告警' '发现 Cloudflare Server 响应头'
-        risks+=('使用 Cloudflare (Server 响应头)')
+    edge\ *)
+        edge_platform=${edge_state#edge }
+        _sni_check_line 2 '非公共 CDN / 云边缘' '告警' "发现 $edge_platform 响应头"
+        risks+=("公共 CDN / 云边缘: $edge_platform")
         ;;
     *)
-        _sni_check_line 2 '非 Cloudflare' '告警' 'HEAD 请求失败或无有效响应'
-        risks+=('非 Cloudflare 核验失败')
+        _sni_check_line 2 '非公共 CDN / 云边缘' '告警' 'HEAD 请求失败或无有效响应'
+        risks+=('非公共 CDN / 云边缘 核验失败')
         ;;
     esac
 
@@ -721,7 +787,7 @@ sni_interactive_auto() {
     _sni_prepare_ranked_candidates
 
     if ((${#_sni_rank_domains[@]} == 0)); then
-        msg "\n本地快筛未找到可用域名（TLSv1.3、ALPN h2 或非 Cloudflare 校验全部失败）。"
+        msg "\n本地快筛未找到可用域名（TLSv1.3、ALPN h2 或非公共 CDN / 云边缘校验全部失败）。"
         msg "可以改用默认海外域名，或手动输入自定义域名。"
         default_domain=${_sni_pool_global[0]}
         while :; do

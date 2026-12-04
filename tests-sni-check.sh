@@ -73,9 +73,11 @@ case $url in
   host=${host%%/*}
   case ${TEST_HEAD_MODE:-ok} in
     fail) exit 4 ;;
-    cf-ray) printf '  HTTP/1.1 200 OK\r\n  cf-ray: fake-ray-id\r\n' >&2 ;;
-    cf-server) printf '  HTTP/1.1 200 OK\r\n  sErVeR: CLoUdFlArE\r\n' >&2 ;;
-    *) printf '  HTTP/1.1 200 OK\r\n  Server: nginx\r\n' >&2 ;;
+    ok) printf '  HTTP/1.1 200 OK\r\n  Server: nginx\r\n' >&2 ;;
+    *)
+      printf '  HTTP/1.1 200 OK\r\n' >&2
+      printf '  %b\r\n' "${TEST_HEAD_LINES:-}" >&2
+      ;;
   esac
   exit 0
   ;;
@@ -425,7 +427,7 @@ fi
 if [[ ${TEST_ALL_FOUR_PASS:-0} == 1 ]]; then
   for line in \
     '[1/4] TLSv1.3 + HTTP/2 (ALPN h2): 通过' \
-    '[2/4] 非 Cloudflare: 通过' \
+    '[2/4] 非公共 CDN / 云边缘: 通过' \
     '[3/4] 中国大陆直连可达性: 通过' \
     '[4/4] 无中国境内 CDN: 通过'; do
     [[ $output == *"$line"* ]] || fail "missing passing check: $line"
@@ -541,10 +543,26 @@ run_case no-alpn 'example.com' 1 0 'ALPN 未协商 h2' \
   TEST_GLOBALPING_MODE=ok TEST_IP_COUNTRY=US TEST_TLS_MODE=no-alpn TEST_EXPECT_POLLS=1 TEST_EXPECT_IPINFO=1
 run_case tls-fail 'example.com' 1 0 'TLSv1.3 握手失败' \
   TEST_GLOBALPING_MODE=ok TEST_IP_COUNTRY=US TEST_TLS_MODE=fail TEST_EXPECT_POLLS=1 TEST_EXPECT_IPINFO=1
-run_case cf-ray 'example.com' 1 0 'cf-ray' \
-  TEST_GLOBALPING_MODE=ok TEST_IP_COUNTRY=US TEST_HEAD_MODE=cf-ray TEST_EXPECT_POLLS=1 TEST_EXPECT_IPINFO=1
-run_case cf-server 'example.com' 1 0 'Server 响应头' \
-  TEST_GLOBALPING_MODE=ok TEST_IP_COUNTRY=US TEST_HEAD_MODE=cf-server TEST_EXPECT_POLLS=1 TEST_EXPECT_IPINFO=1
+run_case cf-ray 'example.com' 1 0 'Cloudflare' \
+  TEST_GLOBALPING_MODE=ok TEST_IP_COUNTRY=US TEST_HEAD_MODE=custom TEST_HEAD_LINES='cf-ray: fake-ray-id' TEST_EXPECT_POLLS=1 TEST_EXPECT_IPINFO=1
+run_case cf-server 'example.com' 1 0 'Cloudflare' \
+  TEST_GLOBALPING_MODE=ok TEST_IP_COUNTRY=US TEST_HEAD_MODE=custom TEST_HEAD_LINES='sErVeR: CLoUdFlArE' TEST_EXPECT_POLLS=1 TEST_EXPECT_IPINFO=1
+run_case edge-cloudfront 'example.com' 1 0 'AWS CloudFront' \
+  TEST_GLOBALPING_MODE=ok TEST_IP_COUNTRY=US TEST_HEAD_MODE=custom TEST_HEAD_LINES='X-Cache: Hit from cloudfront' TEST_EXPECT_POLLS=1 TEST_EXPECT_IPINFO=1
+run_case edge-aws 'example.com' 1 0 'AWS 边缘托管' \
+  TEST_GLOBALPING_MODE=ok TEST_IP_COUNTRY=US TEST_HEAD_MODE=custom TEST_HEAD_LINES='Server: AmazonS3' TEST_EXPECT_POLLS=1 TEST_EXPECT_IPINFO=1
+run_case edge-fastly 'example.com' 1 0 'Fastly' \
+  TEST_GLOBALPING_MODE=ok TEST_IP_COUNTRY=US TEST_HEAD_MODE=custom TEST_HEAD_LINES='X-Fastly-Request-ID: fake-id' TEST_EXPECT_POLLS=1 TEST_EXPECT_IPINFO=1
+run_case edge-google 'example.com' 1 0 'Google Cloud CDN/GFE' \
+  TEST_GLOBALPING_MODE=ok TEST_IP_COUNTRY=US TEST_HEAD_MODE=custom TEST_HEAD_LINES='Via: 1.1 google' TEST_EXPECT_POLLS=1 TEST_EXPECT_IPINFO=1
+run_case origin-varnish 'example.com' 0 0 '' \
+  TEST_GLOBALPING_MODE=ok TEST_IP_COUNTRY=US TEST_HEAD_MODE=custom TEST_HEAD_LINES='Server: Varnish\nVia: 1.1 varnish\nX-Cache: HIT' TEST_EXPECT_POLLS=1 TEST_EXPECT_IPINFO=1 TEST_ALL_FOUR_PASS=1
+run_case origin-apache 'example.com' 0 0 '' \
+  TEST_GLOBALPING_MODE=ok TEST_IP_COUNTRY=US TEST_HEAD_MODE=custom TEST_HEAD_LINES='Server: Apache/2.4.58' TEST_EXPECT_POLLS=1 TEST_EXPECT_IPINFO=1 TEST_ALL_FOUR_PASS=1
+run_case origin-litespeed 'example.com' 0 0 '' \
+  TEST_GLOBALPING_MODE=ok TEST_IP_COUNTRY=US TEST_HEAD_MODE=custom TEST_HEAD_LINES='Server: LiteSpeed' TEST_EXPECT_POLLS=1 TEST_EXPECT_IPINFO=1 TEST_ALL_FOUR_PASS=1
+run_case origin-cache-miss 'example.com' 0 0 '' \
+  TEST_GLOBALPING_MODE=ok TEST_IP_COUNTRY=US TEST_HEAD_MODE=custom TEST_HEAD_LINES='Via: 1.1 varnish\nX-Cache: MISS' TEST_EXPECT_POLLS=1 TEST_EXPECT_IPINFO=1 TEST_ALL_FOUR_PASS=1
 run_case head-fail 'example.com' 1 0 'HEAD 请求失败' \
   TEST_GLOBALPING_MODE=ok TEST_IP_COUNTRY=US TEST_HEAD_MODE=fail TEST_EXPECT_POLLS=1 TEST_EXPECT_IPINFO=1
 run_case cn-cdn 'example.com' 1 0 '中国境内 CDN' \

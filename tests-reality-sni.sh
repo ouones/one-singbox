@@ -38,10 +38,8 @@ case $url in
     exit 4
   fi
   printf '  HTTP/1.1 200 OK\r\n' >&2
-  if [[ " ${TEST_CF_RAY_HOSTS:-} " == *" $host "* ]]; then
-    printf '  cf-ray: fake-ray-id\r\n' >&2
-  elif [[ " ${TEST_CF_SERVER_HOSTS:-} " == *" $host "* ]]; then
-    printf '  sErVeR: CLoUdFlArE\r\n' >&2
+  if [[ " ${TEST_EDGE_HEADER_HOSTS:-} " == *" $host "* ]]; then
+    printf '  %b\r\n' "${TEST_EDGE_HEADER_LINES:-}" >&2
   else
     printf '  Server: nginx\r\n' >&2
   fi
@@ -186,8 +184,8 @@ export TEST_TLS_NO_ALPN_HOSTS=
 export TEST_TLS_SLOW_HOSTS=
 export TEST_TLS_DELAY_MS=3
 export TEST_HEAD_FAIL_HOSTS=
-export TEST_CF_RAY_HOSTS=
-export TEST_CF_SERVER_HOSTS=
+export TEST_EDGE_HEADER_HOSTS=
+export TEST_EDGE_HEADER_LINES=
 export TEST_SHUF_BROKEN=0
 export TEST_TIMEOUT_URL=
 export TEST_LOCATION_PRIMARY=1
@@ -326,12 +324,44 @@ screen-no-alpn)
 screen-cf-ray)
   TEST_TLS_ALLOW_HOSTS='www.uni-frankfurt.de dff.film'
   TEST_TLS_SLOW_HOSTS='dff.film'
-  TEST_CF_RAY_HOSTS='www.uni-frankfurt.de'
+  TEST_EDGE_HEADER_HOSTS='www.uni-frankfurt.de'
+  TEST_EDGE_HEADER_LINES='cf-ray: fake-ray-id'
   ;;
 screen-cf-server)
   TEST_TLS_ALLOW_HOSTS='www.uni-frankfurt.de dff.film'
   TEST_TLS_SLOW_HOSTS='dff.film'
-  TEST_CF_SERVER_HOSTS='www.uni-frankfurt.de'
+  TEST_EDGE_HEADER_HOSTS='www.uni-frankfurt.de'
+  TEST_EDGE_HEADER_LINES='sErVeR: CLoUdFlArE'
+  ;;
+screen-edge-*)
+  TEST_TLS_ALLOW_HOSTS='www.uni-frankfurt.de dff.film'
+  TEST_TLS_SLOW_HOSTS='dff.film'
+  TEST_EDGE_HEADER_HOSTS='www.uni-frankfurt.de'
+  case $TEST_SCENARIO in
+  screen-edge-cloudflare) TEST_EDGE_HEADER_LINES='cf-ray: fake-ray-id' ;;
+  screen-edge-cloudfront) TEST_EDGE_HEADER_LINES='x-amz-cf-id: fake-id' ;;
+  screen-edge-aws) TEST_EDGE_HEADER_LINES='x-amz-request-id: fake-id' ;;
+  screen-edge-fastly) TEST_EDGE_HEADER_LINES='x-fastly-request-id: fake-id' ;;
+  screen-edge-akamai) TEST_EDGE_HEADER_LINES='server: akamaighost' ;;
+  screen-edge-azure) TEST_EDGE_HEADER_LINES='x-azure-ref: fake-id' ;;
+  screen-edge-google) TEST_EDGE_HEADER_LINES='via: 1.1 google' ;;
+  screen-edge-sucuri) TEST_EDGE_HEADER_LINES='x-sucuri-id: fake-id' ;;
+  screen-edge-imperva) TEST_EDGE_HEADER_LINES='x-iinfo: fake-id' ;;
+  screen-edge-netlify) TEST_EDGE_HEADER_LINES='x-nf-request-id: fake-id' ;;
+  screen-edge-vercel) TEST_EDGE_HEADER_LINES='x-vercel-id: fake-id' ;;
+  screen-edge-bunny) TEST_EDGE_HEADER_LINES='server: bunnycdn' ;;
+  esac
+  ;;
+screen-origin-*)
+  TEST_TLS_ALLOW_HOSTS='www.uni-frankfurt.de dff.film'
+  TEST_TLS_SLOW_HOSTS='dff.film'
+  TEST_EDGE_HEADER_HOSTS='www.uni-frankfurt.de'
+  case $TEST_SCENARIO in
+  screen-origin-varnish) TEST_EDGE_HEADER_LINES='Server: Varnish\nVia: 1.1 varnish\nX-Cache: HIT' ;;
+  screen-origin-apache) TEST_EDGE_HEADER_LINES='Server: Apache/2.4.58' ;;
+  screen-origin-litespeed) TEST_EDGE_HEADER_LINES='Server: LiteSpeed' ;;
+  screen-origin-cache-miss) TEST_EDGE_HEADER_LINES='Via: 1.1 varnish\nX-Cache: MISS' ;;
+  esac
   ;;
 screen-head-fail)
   TEST_TLS_ALLOW_HOSTS='www.uni-frankfurt.de dff.film'
@@ -615,6 +645,22 @@ for core_file in "$repo_root/src/core.sh"; do
   expect_case "$core_file" screen-no-alpn '{"countryCode":"DE"}' '' dff.film
   expect_case "$core_file" screen-cf-ray '{"countryCode":"DE"}' '' dff.film
   expect_case "$core_file" screen-cf-server '{"countryCode":"DE"}' '' dff.film
+  expect_case "$core_file" screen-edge-cloudflare '{"countryCode":"DE"}' '' dff.film
+  expect_case "$core_file" screen-edge-cloudfront '{"countryCode":"DE"}' '' dff.film
+  expect_case "$core_file" screen-edge-aws '{"countryCode":"DE"}' '' dff.film
+  expect_case "$core_file" screen-edge-fastly '{"countryCode":"DE"}' '' dff.film
+  expect_case "$core_file" screen-edge-akamai '{"countryCode":"DE"}' '' dff.film
+  expect_case "$core_file" screen-edge-azure '{"countryCode":"DE"}' '' dff.film
+  expect_case "$core_file" screen-edge-google '{"countryCode":"DE"}' '' dff.film
+  expect_case "$core_file" screen-edge-sucuri '{"countryCode":"DE"}' '' dff.film
+  expect_case "$core_file" screen-edge-imperva '{"countryCode":"DE"}' '' dff.film
+  expect_case "$core_file" screen-edge-netlify '{"countryCode":"DE"}' '' dff.film
+  expect_case "$core_file" screen-edge-vercel '{"countryCode":"DE"}' '' dff.film
+  expect_case "$core_file" screen-edge-bunny '{"countryCode":"DE"}' '' dff.film
+  expect_case "$core_file" screen-origin-varnish '{"countryCode":"DE"}' '' www.uni-frankfurt.de
+  expect_case "$core_file" screen-origin-apache '{"countryCode":"DE"}' '' www.uni-frankfurt.de
+  expect_case "$core_file" screen-origin-litespeed '{"countryCode":"DE"}' '' www.uni-frankfurt.de
+  expect_case "$core_file" screen-origin-cache-miss '{"countryCode":"DE"}' '' www.uni-frankfurt.de
   expect_case "$core_file" screen-head-fail '{"countryCode":"DE"}' '' dff.film
   expect_case "$core_file" screen-concurrency '{"countryCode":"US","city":"San Jose"}' '' any
   expect_case "$core_file" offline-all '' '' www.amd.com first

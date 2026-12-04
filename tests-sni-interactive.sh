@@ -87,15 +87,9 @@ case " ${TEST_HEAD_FAIL_HOSTS:-} " in
 *" $host "*) exit 4 ;;
 esac
 printf '  HTTP/1.1 200 OK\n' >&2
-case " ${TEST_CF_RAY_HOSTS:-} " in
+case " ${TEST_EDGE_HEADER_HOSTS:-} " in
 *" $host "*)
-    printf '  cf-ray: fake-ray-id\n' >&2
-    exit 0
-    ;;
-esac
-case " ${TEST_CF_SERVER_HOSTS:-} " in
-*" $host "*)
-    printf '  sErVeR: CLoUdFlArE\n' >&2
+    printf '  %b\n' "${TEST_EDGE_HEADER_LINES:-}" >&2
     exit 0
     ;;
 esac
@@ -185,7 +179,7 @@ export TEST_PRIMARY_RESPONSE='{"countryCode":"US","city":"San Jose"}'
 export TEST_FALLBACK_RESPONSE='{"country":"US"}'
 export TEST_TLS_ALLOW_HOSTS= TEST_TLS_SLOW_HOSTS= TEST_TLS12_HOSTS= TEST_TLS_NO_ALPN_HOSTS=
 export TEST_TLS_DELAY_MS=3 TEST_TLS_SLOW_DELAY_MS=40
-export TEST_HEAD_FAIL_HOSTS= TEST_CF_RAY_HOSTS= TEST_CF_SERVER_HOSTS=
+export TEST_HEAD_FAIL_HOSTS= TEST_EDGE_HEADER_HOSTS= TEST_EDGE_HEADER_LINES=
 export TEST_RISKY_DOMAIN=
 
 write_fixture() {
@@ -404,6 +398,46 @@ assert_output '域名格式无效'
 assert_output 'SNI 四重体检: good.example.com'
 assert_restarts 1
 pass 'interactive add: manual domain sanitized, invalid input re-prompts'
+
+# --- Quad-check warning: edge platform warning, default N re-selects ----
+TEST_TLS_ALLOW_HOSTS='edge.example.com safe.example.com'
+TEST_EDGE_HEADER_HOSTS='edge.example.com'
+TEST_EDGE_HEADER_LINES='cf-ray: fake-ray-id'
+run_case add-edge-warn $'edge-node\n\n2\nedge.example.com\n\n2\nsafe.example.com\n'
+assert_status 0
+assert_sni "$CASE_DIR/conf/VLESS-REALITY-12345.json" safe.example.com
+assert_output '非公共 CDN / 云边缘: 告警'
+assert_output 'Cloudflare'
+assert_output '已放弃该域名，请重新选择。'
+assert_restarts 1
+TEST_EDGE_HEADER_HOSTS= TEST_EDGE_HEADER_LINES=
+pass 'quad-check warning: Cloudflare edge re-selects, then accepts a safe domain'
+
+# --- Quad-check warning: edge platform force-use -------------------------
+TEST_TLS_ALLOW_HOSTS='fastly.example.com'
+TEST_EDGE_HEADER_HOSTS='fastly.example.com'
+TEST_EDGE_HEADER_LINES='X-Fastly-Request-ID: fake-id'
+run_case add-edge-force $'force-edge\n\n2\nfastly.example.com\ny\n'
+assert_status 0
+assert_sni "$CASE_DIR/conf/VLESS-REALITY-12345.json" fastly.example.com
+assert_output 'Fastly'
+assert_output '已强制使用 SNI 域名'
+assert_restarts 1
+TEST_EDGE_HEADER_HOSTS= TEST_EDGE_HEADER_LINES=
+pass 'quad-check warning: Fastly edge force-used with explicit y'
+
+# --- Quad-check warning: edge platform then 0 cancels -------------------
+TEST_TLS_ALLOW_HOSTS='cancel.example.com'
+TEST_EDGE_HEADER_HOSTS='cancel.example.com'
+TEST_EDGE_HEADER_LINES='Server: AmazonS3'
+run_case add-edge-cancel $'cancel-edge\n\n2\ncancel.example.com\n\n0\n'
+assert_status 2
+[[ ! -e $CASE_DIR/conf/VLESS-REALITY-12345.json ]] || fail "edge cancel wrote a config file"
+[[ ! -e $CASE_DIR/restart.log ]] || fail "edge cancel restarted sing-box"
+assert_output 'AWS 边缘托管'
+assert_output '已取消 SNI 选择，未改动任何配置。'
+TEST_EDGE_HEADER_HOSTS= TEST_EDGE_HEADER_LINES=
+pass 'quad-check warning: edge platform then 0 cancels without writing config'
 
 # --- Option 3: quick default, no probes ------------------------------------
 run_case add-quick $'quick-node\n\n3\n'
