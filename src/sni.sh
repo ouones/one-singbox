@@ -211,7 +211,7 @@ sni_global_pool() {
     printf '%s\n' "${_sni_pool_global[@]}"
 }
 
-# Region pool followed by the overseas non-Cloudflare global fallback pool.
+# Region pool followed by the overseas non-public-CDN/cloud-edge global fallback pool.
 sni_static_pool() {
     local -a local_pool=() global_pool=() pool=()
     mapfile -t local_pool < <(sni_pool_for_region "${1:-global}")
