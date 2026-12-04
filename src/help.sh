@@ -44,7 +44,7 @@ show_help() {
             "   key [name] [Private key | auto] [Public key]    更改密钥"
             # "   type [name] [type | auto]                       更改伪装类型"
             "   method [name] [method | auto]                   更改加密方式"
-            "   sni [name] [domain | auto]                     更改 SNI 域名；auto 按区域本地快筛择优"
+            "   sni [name] [domain | auto]                     更改 SNI；省略域名时交互选择，auto 自动快筛择优"
             # "   seed [name] [seed | auto]                       更改 mKCP seed"
             "   new [name] [...]                                更改协议"
             "   web [name] [domain]                             更改反向代理目标域名"
