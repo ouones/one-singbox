@@ -4,6 +4,11 @@ _sni_location_timeout=10
 _sni_probe_timeout=8
 _sni_head_timeout=8
 _sni_probe_concurrency=4
+_sni_globalping_timeout=8
+_sni_globalping_poll_timeout=5
+_sni_globalping_poll_retries=8
+_sni_globalping_poll_interval=1
+_sni_ip_country_timeout=8
 
 # Run a network command without inheriting any proxy configuration.
 _sni_no_proxy() {
@@ -31,6 +36,74 @@ _sni_now_ms() {
 sni_http_get() {
     local url=$1 timeout_secs=$2
     _sni_no_proxy timeout "$timeout_secs" wget --no-check-certificate -q -O - -T "$timeout_secs" -t 1 "$url" 2>/dev/null
+}
+
+# JSON POST with an explicit timeout and a clean proxy environment.
+sni_http_post_json() {
+    local url=$1 timeout_secs=$2 body=$3
+    _sni_no_proxy timeout "$timeout_secs" wget --no-check-certificate -q -O - -T "$timeout_secs" -t 1 \
+        --header='Content-Type: application/json' --post-data="$body" "$url" 2>/dev/null
+}
+
+# Normalize user input into a bare lowercase domain: trim whitespace, drop
+# protocol, path, query, fragment, and port.
+sni_sanitize_domain() {
+    local raw=${1:-}
+    raw=${raw#"${raw%%[![:space:]]*}"}
+    raw=${raw%"${raw##*[![:space:]]}"}
+    raw=${raw,,}
+    case $raw in
+    http://*) raw=${raw#http://} ;;
+    https://*) raw=${raw#https://} ;;
+    esac
+    raw=${raw%%[?#]*}
+    raw=${raw%%/*}
+    if [[ $raw =~ ^(.*):[0-9]+$ ]]; then
+        raw=${BASH_REMATCH[1]}
+    fi
+    printf '%s\n' "$raw"
+}
+
+# Validate a sanitized domain; prints the concrete reason and returns 1.
+sni_validate_domain() {
+    local domain=$1 label reason=
+    local -a labels=()
+    if [[ ! $domain ]]; then
+        reason='域名不能为空'
+    elif ((${#domain} > 253)); then
+        reason='域名长度超过 253 个字符'
+    elif [[ $domain != *.* ]]; then
+        reason='缺少点分隔的顶级域名'
+    elif [[ $domain == .* || $domain == *. || $domain == *..* ]]; then
+        reason='不能以点开头或结尾，也不能包含连续的点'
+    elif [[ ! $domain =~ ^[a-z0-9.-]+$ ]]; then
+        reason='仅允许小写字母、数字、点和连字符'
+    else
+        IFS=. read -r -a labels <<<"$domain"
+        for label in "${labels[@]}"; do
+            if [[ ! $label ]]; then
+                reason='不能包含空标签'
+                break
+            fi
+            if ((${#label} > 63)); then
+                reason="标签 $label 超过 63 个字符"
+                break
+            fi
+            if [[ $label == -* || $label == *- ]]; then
+                reason="标签 $label 不能以连字符开头或结尾"
+                break
+            fi
+            if [[ ! $label =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?$ ]]; then
+                reason="标签 $label 格式无效"
+                break
+            fi
+        done
+    fi
+    if [[ $reason ]]; then
+        warn "域名格式无效: ${domain:-<空>}（$reason）"
+        return 1
+    fi
+    return 0
 }
 
 # Keep declaration order while removing duplicates.
@@ -161,18 +234,37 @@ sni_pick_random() {
     printf '%s\n' "${pool[index]}"
 }
 
-# TLS 1.3 + ALPN h2 handshake, printing the measured handshake RTT in ms.
-# Covers both classic and -brief style protocol lines used across OpenSSL versions.
-sni_probe_tls13_h2() {
+# TLS 1.3 + ALPN h2 handshake detail.
+# Prints "ok <rtt_ms>", "tls13-fail", or "h2-fail" so callers can report the
+# exact failure stage. Covers classic and -brief style OpenSSL protocol lines.
+sni_probe_tls13_h2_detail() {
     local host=$1 start end output
     [[ $host ]] || return 1
     start=$(_sni_now_ms)
-    output=$(_sni_no_proxy timeout "$_sni_probe_timeout" openssl s_client \
-        -connect "$host:443" -servername "$host" -alpn h2 -tls1_3 </dev/null 2>/dev/null) || return 1
+    if ! output=$(_sni_no_proxy timeout "$_sni_probe_timeout" openssl s_client \
+        -connect "$host:443" -servername "$host" -alpn h2 -tls1_3 </dev/null 2>/dev/null); then
+        printf 'tls13-fail\n'
+        return 0
+    fi
     end=$(_sni_now_ms)
-    [[ $output =~ Protocol([[:space:]]+version)?[[:space:]]*:?[[:space:]]*TLSv1\.3 ]] || return 1
-    [[ ${output,,} =~ alpn[[:space:]]+protocol:[[:space:]]*h2 ]] || return 1
-    printf '%s\n' "$((end - start))"
+    [[ $output =~ Protocol([[:space:]]+version)?[[:space:]]*:?[[:space:]]*TLSv1\.3 ]] || {
+        printf 'tls13-fail\n'
+        return 0
+    }
+    [[ ${output,,} =~ alpn[[:space:]]+protocol:[[:space:]]*h2 ]] || {
+        printf 'h2-fail\n'
+        return 0
+    }
+    printf 'ok %s\n' "$((end - start))"
+}
+
+# TLS 1.3 + ALPN h2 handshake, printing the measured handshake RTT in ms.
+sni_probe_tls13_h2() {
+    local host=$1 detail rtt
+    detail=$(sni_probe_tls13_h2_detail "$host") || return 1
+    [[ $detail == 'ok '* ]] || return 1
+    rtt=${detail#ok }
+    printf '%s\n' "$rtt"
 }
 
 sni_wget_detect_max_redirect() {
@@ -185,8 +277,9 @@ sni_wget_detect_max_redirect() {
     fi
 }
 
-# Non-redirect HEAD probe; reject Cloudflare edge headers.
-sni_probe_non_cf() {
+# Non-redirect HEAD probe detail.
+# Prints "ok", "cf-ray", "cf-server", or "head-fail".
+sni_probe_non_cf_detail() {
     local host=$1 headers url
     local -a opts=(--no-check-certificate -q -S --spider -T "$_sni_head_timeout" -t 1)
     [[ $host ]] || return 1
@@ -196,14 +289,26 @@ sni_probe_non_cf() {
     fi
     url="https://$host/"
     headers=$(_sni_no_proxy timeout "$_sni_head_timeout" wget "${opts[@]}" "$url" 2>&1 >/dev/null) || :
-    [[ ${headers,,} == *'http/'* ]] || return 1
+    if [[ ${headers,,} != *'http/'* ]]; then
+        printf 'head-fail\n'
+        return 0
+    fi
     if [[ ${headers,,} == *'cf-ray:'* ]]; then
-        return 1
+        printf 'cf-ray\n'
+        return 0
     fi
     if [[ ${headers,,} =~ server:[[:space:]]*cloudflare ]]; then
-        return 1
+        printf 'cf-server\n'
+        return 0
     fi
-    return 0
+    printf 'ok\n'
+}
+
+# Non-redirect HEAD probe; reject Cloudflare edge headers.
+sni_probe_non_cf() {
+    local host=$1 state
+    state=$(sni_probe_non_cf_detail "$host") || return 1
+    [[ $state == ok ]]
 }
 
 # Full local fast screen for one candidate; prints its RTT when qualified.
@@ -286,4 +391,160 @@ sni_select_auto() {
     fi
     mapfile -t static_pool < <(sni_static_pool "$region")
     sni_pick_random "${static_pool[@]}"
+}
+
+# Run a Globalping HTTPS HEAD measurement from a mainland China probe and
+# return the finished measurement JSON. Any API, timeout, rate-limit, or
+# malformed-response failure returns 1 so callers can degrade gracefully.
+sni_globalping_measure_cn() {
+    local domain=$1 body response id attempt
+    [[ $domain ]] || return 1
+    body=$(jq -cn --arg target "$domain" \
+        '{type:"http", target:$target, locations:[{country:"CN"}], measurementOptions:{protocol:"HTTPS", request:{method:"HEAD"}}}' 2>/dev/null) || return 1
+    response=$(sni_http_post_json 'https://api.globalping.io/v1/measurements' "$_sni_globalping_timeout" "$body") || response=
+    id=$(jq -r 'if type == "object" and (.id | type == "string") then .id else empty end' <<<"$response" 2>/dev/null) || id=
+    [[ $id =~ ^[A-Za-z0-9_-]+$ ]] || return 1
+    for ((attempt = 0; attempt < _sni_globalping_poll_retries; attempt++)); do
+        response=$(sni_http_get "https://api.globalping.io/v1/measurements/$id" "$_sni_globalping_poll_timeout") || response=
+        [[ $response ]] || return 1
+        if jq -e 'type == "object" and .status == "finished"' >/dev/null 2>&1 <<<"$response"; then
+            printf '%s\n' "$response"
+            return 0
+        fi
+        sleep "$_sni_globalping_poll_interval"
+    done
+    return 1
+}
+
+_sni_check_line() {
+    local index=$1 label=$2 status=$3 detail=${4:-}
+    if [[ $detail ]]; then
+        printf '  [%s/4] %s: %s（%s）\n' "$index" "$label" "$status" "$detail"
+    else
+        printf '  [%s/4] %s: %s\n' "$index" "$label" "$status"
+    fi
+}
+
+# Read-only SNI quad health check. Returns 0 only when every executed check
+# passes without risk warnings; public-probe failures degrade to a skip note.
+sni_quad_check() {
+    local domain=$1
+    local tls_detail tls_state rtt noncf_state measurement results_count probe_status status_code resolved_ip country risk
+    local degraded=0
+    local -a risks=()
+
+    printf '\nSNI 四重体检: %s\n' "$domain"
+
+    tls_detail=$(sni_probe_tls13_h2_detail "$domain") || tls_detail=
+    tls_state=${tls_detail%% *}
+    rtt=
+    if [[ $tls_detail == 'ok '* ]]; then
+        rtt=${tls_detail#ok }
+    fi
+    case $tls_state in
+    ok)
+        _sni_check_line 1 'TLSv1.3 + HTTP/2 (ALPN h2)' '通过' "握手 ${rtt} ms"
+        ;;
+    h2-fail)
+        _sni_check_line 1 'TLSv1.3 + HTTP/2 (ALPN h2)' '告警' 'TLSv1.3 通过，但 ALPN 未协商 h2'
+        risks+=('ALPN 未协商 h2')
+        ;;
+    *)
+        _sni_check_line 1 'TLSv1.3 + HTTP/2 (ALPN h2)' '告警' 'TLSv1.3 握手失败，无法验证 HTTP/2'
+        risks+=('TLSv1.3 握手失败')
+        ;;
+    esac
+
+    noncf_state=$(sni_probe_non_cf_detail "$domain") || noncf_state=
+    case $noncf_state in
+    ok)
+        _sni_check_line 2 '非 Cloudflare' '通过'
+        ;;
+    cf-ray)
+        _sni_check_line 2 '非 Cloudflare' '告警' '发现 Cloudflare cf-ray 响应头'
+        risks+=('使用 Cloudflare (cf-ray)')
+        ;;
+    cf-server)
+        _sni_check_line 2 '非 Cloudflare' '告警' '发现 Cloudflare Server 响应头'
+        risks+=('使用 Cloudflare (Server 响应头)')
+        ;;
+    *)
+        _sni_check_line 2 '非 Cloudflare' '告警' 'HEAD 请求失败或无有效响应'
+        risks+=('非 Cloudflare 核验失败')
+        ;;
+    esac
+
+    measurement=
+    results_count=0
+    resolved_ip=
+    if measurement=$(sni_globalping_measure_cn "$domain"); then
+        results_count=$(jq -r 'if (.results | type) == "array" then (.results | length) else 0 end' <<<"$measurement" 2>/dev/null) || results_count=0
+        if [[ ! $results_count =~ ^[0-9]+$ ]] || ((results_count == 0)); then
+            _sni_check_line 3 '中国大陆直连可达性' '国内探针暂跳过' '无可用大陆探针结果'
+            degraded=1
+        else
+            probe_status=$(jq -r '.results[0].result.status // empty' <<<"$measurement" 2>/dev/null) || probe_status=
+            status_code=$(jq -r '.results[0].result.statusCode // empty' <<<"$measurement" 2>/dev/null) || status_code=
+            resolved_ip=$(jq -r '.results[0].result.resolvedAddress // empty' <<<"$measurement" 2>/dev/null) || resolved_ip=
+            if [[ ! $resolved_ip =~ ^[0-9A-Fa-f:.]+$ ]]; then
+                resolved_ip=
+            fi
+            if [[ $probe_status == finished && $status_code =~ ^[0-9]+$ ]]; then
+                _sni_check_line 3 '中国大陆直连可达性' '通过' "HTTP $status_code"
+            else
+                _sni_check_line 3 '中国大陆直连可达性' '告警' '大陆探针无法建立 HTTPS 连接'
+                risks+=('中国大陆不可直连')
+            fi
+        fi
+    else
+        _sni_check_line 3 '中国大陆直连可达性' '国内探针暂跳过' 'Globalping 请求失败、超时或限流'
+        degraded=1
+    fi
+
+    if [[ ! $resolved_ip ]]; then
+        _sni_check_line 4 '无中国境内 CDN' '国内探针暂跳过' '未获取到大陆探针解析 IP'
+        degraded=1
+    else
+        country=$(sni_http_get "https://ipinfo.io/$resolved_ip/country" "$_sni_ip_country_timeout") || country=
+        country=${country//[$'\r\n\t ']/}
+        if [[ ! $country =~ ^[A-Za-z]{2}$ ]]; then
+            _sni_check_line 4 '无中国境内 CDN' '国内探针暂跳过' "IP $resolved_ip 归属查询失败"
+            degraded=1
+        elif [[ ${country^^} == CN ]]; then
+            _sni_check_line 4 '无中国境内 CDN' '告警' "解析 IP $resolved_ip 归属 CN，存在中国境内 CDN，强烈建议更换"
+            risks+=('中国境内 CDN')
+        else
+            _sni_check_line 4 '无中国境内 CDN' '通过' "解析 IP $resolved_ip 归属 ${country^^}"
+        fi
+    fi
+
+    printf '\n'
+    if ((${#risks[@]})); then
+        printf '体检结论: 存在 %s 项风险，不建议作为 REALITY SNI\n' "${#risks[@]}"
+        for risk in "${risks[@]}"; do
+            printf '  - %s\n' "$risk"
+        done
+        return 1
+    fi
+    if ((degraded)); then
+        printf '体检结论: 本地校验通过（国内探针暂跳过），可作为 REALITY SNI\n'
+    else
+        printf '体检结论: 通过，可作为 REALITY SNI\n'
+    fi
+    printf 'SNI 建议: %s\n' "$domain"
+    return 0
+}
+
+# Read-only `sb sni-check <domain>` entrypoint. The no-argument interactive
+# flow is intentionally left for the follow-up ticket.
+sni_check_cli() {
+    local raw=${1:-} domain
+    if [[ ! $raw ]]; then
+        printf '用法: %s sni-check <domain>\n' "${is_core:-sb}"
+        printf '对指定域名执行 SNI 四重体检（只读，不修改配置、不重启服务）\n'
+        return 1
+    fi
+    domain=$(sni_sanitize_domain "$raw")
+    sni_validate_domain "$domain" || return 1
+    sni_quad_check "$domain"
 }

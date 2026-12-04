@@ -3149,6 +3149,9 @@ main() {
     relay)
         relay_main "${@:2}"
         ;;
+    sni-check)
+        sni_check_cli "${@:2}"
+        ;;
     *)
         is_change_id=
         is_try_change=1

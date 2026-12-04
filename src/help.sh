@@ -24,6 +24,7 @@ show_help() {
             "   i, info [name]                                  查看节点信息"
             "   qr [name]                                       二维码信息"
             "   url [name]                                      URL 信息"
+            "   sni-check <domain>                              只读体检 SNI 域名（TLSv1.3/h2、非 Cloudflare、大陆可达、无境内 CDN）"
             "   Snell 提供 sing-box URI 与 Surge 配置双格式导出 (不支持二维码)"
             "   log                                             查看日志"
             "节点出站:"
