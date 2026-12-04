@@ -399,6 +399,7 @@ sni_select_auto() {
 sni_speedtest_rank_groups() {
     local region=${1:-global} rtt host group
     local -a pool=()
+    _sni_rank_region=$region
     _sni_rank_domains=()
     _sni_rank_rtts=()
     _sni_rank_groups=()
@@ -448,6 +449,10 @@ sni_render_ranked_candidates() {
             fi
             printf '  %2d) %-44s %s ms\n' "$((i + 1))" "${_sni_rank_domains[i]}" "${_sni_rank_rtts[i]}"
         done
+        if ((printed == 0)) && [[ $group == global || ${_sni_rank_region:-} != global ]]; then
+            msg "\n$label:"
+            printf '  （暂无通过快筛的候选）\n'
+        fi
     done
 }
 
@@ -593,15 +598,22 @@ sni_quad_check() {
     return 0
 }
 
-# Non-TTY no-argument flow: rank the pools, then quad-check the lowest-RTT
-# candidate without ever waiting for input.
-sni_check_auto() {
-    local region domain
+# Detect server region and run grouped SNI local fast screening into
+# `_sni_rank_domains`, `_sni_rank_rtts`, and `_sni_rank_groups`.
+_sni_prepare_ranked_candidates() {
+    local region
     region=$(sni_location_region) || region=global
     [[ $region ]] || region=global
     msg "当前地区: $region"
     msg '正在并发执行 SNI 本地快筛...'
     sni_speedtest_rank_groups "$region"
+}
+
+# Non-TTY no-argument flow: rank the pools, then quad-check the lowest-RTT
+# candidate without ever waiting for input.
+sni_check_auto() {
+    local domain
+    _sni_prepare_ranked_candidates
     if ((${#_sni_rank_domains[@]} == 0)); then
         msg '\n候选池测速全部未命中：当前地区本土池与全球兜底池均无通过 SNI 本地快筛的域名。'
         return 1
@@ -615,19 +627,15 @@ sni_check_auto() {
 # TTY no-argument flow: show the grouped ranking, then quad-check the chosen
 # number, the default #1, or any custom domain until q/0 exits.
 sni_check_interactive() {
-    local region choice domain
-    region=$(sni_location_region) || region=global
-    [[ $region ]] || region=global
-    msg "当前地区: $region"
-    msg '正在并发执行 SNI 本地快筛...'
-    sni_speedtest_rank_groups "$region"
+    local choice domain
+    _sni_prepare_ranked_candidates
     if ((${#_sni_rank_domains[@]} == 0)); then
         msg '\n候选池测速全部未命中：当前地区本土池与全球兜底池均无通过 SNI 本地快筛的域名。'
         return 1
     fi
     sni_render_ranked_candidates
     while :; do
-        printf '\n请输入编号（回车默认 1），或直接输入域名体检（q/0 退出）: '
+        printf '\n请输入编号（回车默认 1），或直接输入自定义域名（q/0 退出）: '
         form_read -r choice || return 1
         case $choice in
         '') choice=1 ;;
@@ -706,50 +714,10 @@ sni_interactive_manual() {
 }
 
 sni_interactive_auto() {
-    local region= rtt= host= line= pick= read_status= default_domain= dup= existing=
-    local -a local_pool=() global_pool=() local_results=() global_results=()
-    local -a hosts=()
-    region=$(sni_location_region) || region=global
-    [[ $region ]] || region=global
-    mapfile -t local_pool < <(sni_pool_for_region "$region")
-    mapfile -t global_pool < <(sni_global_pool)
-    msg "\n正在进行 SNI 本地快筛，请稍候..."
-    mapfile -t local_results < <(sni_fast_screen_pool "${local_pool[@]}")
-    mapfile -t global_results < <(sni_fast_screen_pool "${global_pool[@]}")
+    local pick= read_status= default_domain=
+    _sni_prepare_ranked_candidates
 
-    msg "\n当前地区本土推荐（地区: $region）"
-    if ((${#local_results[@]})); then
-        for line in "${local_results[@]}"; do
-            IFS=' ' read -r rtt host <<<"$line"
-            [[ $host ]] || continue
-            hosts+=("$host")
-            msg "  ${#hosts[@]}) $host    ${rtt} ms"
-        done
-    else
-        msg "  （暂无通过快筛的候选）"
-    fi
-
-    msg "\n全球通用兜底池"
-    if ((${#global_results[@]})); then
-        for line in "${global_results[@]}"; do
-            IFS=' ' read -r rtt host <<<"$line"
-            [[ $host ]] || continue
-            dup=0
-            for existing in "${hosts[@]}"; do
-                if [[ $existing == "$host" ]]; then
-                    dup=1
-                    break
-                fi
-            done
-            ((dup)) && continue
-            hosts+=("$host")
-            msg "  ${#hosts[@]}) $host    ${rtt} ms"
-        done
-    else
-        msg "  （暂无通过快筛的候选）"
-    fi
-
-    if ((${#hosts[@]} == 0)); then
+    if ((${#_sni_rank_domains[@]} == 0)); then
         msg "\n本地快筛未找到可用域名（TLSv1.3、ALPN h2 或非 Cloudflare 校验全部失败）。"
         msg "可以改用默认海外域名，或手动输入自定义域名。"
         default_domain=${_sni_pool_global[0]}
@@ -777,19 +745,21 @@ sni_interactive_auto() {
         done
     fi
 
+    sni_render_ranked_candidates
+
     while :; do
-        _sni_interactive_read_number pick "${#hosts[@]}"
+        _sni_interactive_read_number pick "${#_sni_rank_domains[@]}"
         read_status=$?
         [[ $read_status == 2 ]] && {
             msg "\n已返回 SNI 选择。"
             return 2
         }
         [[ $read_status == 0 ]] || return 1
-        if [[ $pick =~ ^[0-9]+$ ]] && ((pick >= 1 && pick <= ${#hosts[@]})); then
-            sni_interactive_accept "${hosts[pick - 1]}"
+        if [[ $pick =~ ^[0-9]+$ ]] && ((10#$pick >= 1 && 10#$pick <= ${#_sni_rank_domains[@]})); then
+            sni_interactive_accept "${_sni_rank_domains[10#$pick - 1]}"
             return $?
         fi
-        warn "输入无效，请输入 1-${#hosts[@]} 中的编号。"
+        warn "输入无效，请输入 1-${#_sni_rank_domains[@]} 中的编号。"
     done
 }
 
@@ -801,7 +771,7 @@ sni_interactive_pick() {
     sni_picked_domain=
     while :; do
         is_default_arg='自动测速优选（推荐）'
-        menu_select parent sni_sni_choice "\n请选择 REALITY SNI 获取方式:\n" \
+        menu_select parent sni_choice "\n请选择 REALITY SNI 获取方式:\n" \
             '自动测速优选（推荐）' \
             '手动输入自定义域名（含四重体检）' \
             '快速免测默认'

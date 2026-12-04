@@ -235,9 +235,6 @@ manage_restart_confirmed() {
     return 0
 }
 sync_runtime_node_outbound_modes() { return 0; }
-if [[ ${TEST_GLOBAL_POOL_OVERRIDE:-} ]]; then
-    sni_global_pool() { printf '%s\n' "$TEST_GLOBAL_POOL_OVERRIDE"; }
-fi
 case ${TEST_SCENARIO:-} in
 add-rh2-*)
     is_main_start=1
@@ -449,10 +446,8 @@ TEST_RISKY_DOMAIN=
 pass 'quad-check warning: explicit y force-uses the risky domain'
 
 # --- Speed test all fail: fall back to the default overseas domain --------
-TEST_GLOBAL_POOL_OVERRIDE=www.tesla.com
-TEST_TLS_ALLOW_HOSTS='www.amd.com'
-run_case speedtest-default $'fail-node\n\n1\n1\n'
-TEST_GLOBAL_POOL_OVERRIDE=
+TEST_TLS_ALLOW_HOSTS=
+run_case speedtest-default $'fail-node\n\n1\n1\ny\n'
 assert_status 0
 assert_sni "$CASE_DIR/conf/VLESS-REALITY-12345.json" www.amd.com
 assert_output '本地快筛未找到可用域名'
@@ -460,11 +455,9 @@ assert_restarts 1
 pass 'speed test all fail: fallback to default overseas domain'
 
 # --- Speed test all fail: fall back to manual input -----------------------
-TEST_GLOBAL_POOL_OVERRIDE=www.tesla.com
 TEST_TLS_ALLOW_HOSTS='fallback.example.com'
 TEST_TLS_SLOW_HOSTS=
 run_case speedtest-manual $'fail-node\n\n1\n2\nfallback.example.com\n'
-TEST_GLOBAL_POOL_OVERRIDE=
 assert_status 0
 assert_sni "$CASE_DIR/conf/VLESS-REALITY-12345.json" fallback.example.com
 assert_output '本地快筛未找到可用域名'

@@ -24,7 +24,7 @@ show_help() {
             "   i, info [name]                                  查看节点信息"
             "   qr [name]                                       二维码信息"
             "   url [name]                                      URL 信息"
-            "   sni-check [domain]                              只读测速选测或体检 SNI；无参数时先快筛排行再体检（不修改节点、不重启 sing-box）"
+            "   sni-check [domain]                              只读 SNI 测速优选或四重体检；无参数时先快筛排行再体检（不修改节点、不重启 sing-box）"
             "   Snell 提供 sing-box URI 与 Surge 配置双格式导出 (不支持二维码)"
             "   log                                             查看日志"
             "节点出站:"
