@@ -1,0 +1,30 @@
+# 0003: REALITY SNI 测速优选与四重体检架构决策
+
+在保持 one-singbox 零 Python 依赖与全发行版兼容的前提下，采用纯 Bash + `openssl s_client` + `wget`/`jq` 实现 REALITY SNI 并发测速与分层体检；将定位源合并为主备双源并按区域合并去重候选池，同时保持命令行显式传参的零网络探测契约。
+
+## Context
+
+原有 REALITY SNI 自动选择仅查询 `my.ippure.com/v1/info`，命中少量地区表后用 `shuf` 随机抽取 1 个域名，存在以下不足：
+1. 不校验目标域名当前的 `TLSv1.3 + h2` 状态、握手延迟与 Cloudflare / 境内 CDN 风险。
+2. 地区覆盖窄（仅 DE、SG、HK 与 US 两城），其余落入含潜在国内 CDN 风险的静态后备池。
+3. 缺少独立的只读测速与自定义域名体检入口。
+
+参考方案（`CatEacc/vps-singbox-runbook`）通过 Python 实现了 9 大地区本土池测速与 Globalping 四重复检，但强依赖 `python3` 与 Debian/Ubuntu 环境，且与 one-singbox 的非交互自动化场景存在耗时冲突。
+
+## Considered Options
+
+- **运行时实现：纯 Shell + `openssl`/`wget`/`jq` vs 引入 `python3` 依赖**
+  - 选择纯 Shell 实现：one-singbox 面向精简 Linux 与 Alpine（OpenRC），零 Python 依赖是既定基线；通过受控后台子进程与 `openssl s_client` 即可实现并发 TLS 1.3 + ALPN `h2` 握手测速，避免增加重依赖和内存开销。
+- **探测深度：全路径四重体检 vs 分层执行（本地快筛 + 四重体检）**
+  - 选择分层执行：第三方大陆探针（`api.globalping.io`）轮询需 3–12 秒且存在限流/不可用风险。候选池建榜与非交互自动路径（首次安装、`sb add reality`、`sb gen reality`、`sb sni <节点> auto`）仅执行 **SNI 本地快筛**（TLSv1.3 + `h2` + RTT + 非 CF），确保自动化快速稳定；交互选定/手动输入域名后以及独立只读入口 `sb sni-check [domain]` 执行完整 **SNI 四重体检**，外部探针异常时降级提示“国内探针暂跳过”而不阻断流程。
+- **定位源与域名池：单源替换 vs 主备双源 + 同区合并去重**
+  - 选择主备双源合并：保留 `my.ippure.com/v1/info` 为主定位源（保留 US 城市细化），`ipinfo.io/country` 为失败回退；将现有区域域名与 9 大地区本土站按同区合并去重（US 的 San Jose / Los Angeles 亦并入 US 国家池避免单点失效），并改用纯海外非 CF 全球兜底池。
+- **非交互择优优先级与显式传参边界**
+  - 非交互自动选择遵循“本土池合格最低 RTT → 全球兜底池合格最低 RTT → 静态合并池随机回退”，确保离线或受限网络不阻断节点创建。
+  - 命令行显式指定域名（如 `sb add reality 443 <uuid> example.com`、`sb sni <节点> example.com`）保持零外部网络请求，尊重自动化脚本契约。
+
+## Consequences
+
+- `src/node.sh` 或独立模块 `src/sni.sh` 需处理不同版本 `openssl s_client` 的输出差异（含 `-alpn h2` 与超时控制），且所有网络请求必须清理代理环境变量并附带明确超时。
+- `tests-reality-sni.sh` 需同步更新以覆盖双定位源回退、同区合并去重、本地快筛择优、全失败静态回退以及显式传参零请求契约。
+- `sb sni-check [domain]` 与系统工具菜单新增只读入口，与现有修改节点 SNI 的 `sb sni [name] [domain | auto]` 职责清晰分离。
