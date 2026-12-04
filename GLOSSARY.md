@@ -47,9 +47,9 @@ _Avoid_：节点名称、标签、说明文字
 _Avoid_：偷域名、随机抽域名、伪装站测速
 
 **SNI 本地快筛**：
-仅在服务器本机执行的轻量级 REALITY SNI 校验，验证 TLSv1.3、HTTP/2（ALPN `h2`）、握手延迟及非 Cloudflare 特征，用于 **SNI 测速优选** 建榜与非交互自动选择。
+仅在服务器本机执行的轻量级 REALITY SNI 校验，验证 TLSv1.3、HTTP/2（ALPN `h2`）、握手延迟及非公共 CDN / 云边缘（含 Cloudflare、AWS CloudFront 等）特征，用于 **SNI 测速优选** 建榜与非交互自动选择。
 _Avoid_：快速 ping、本地连通性测试
 
 **SNI 四重体检**：
-面向选定或自定义 REALITY SNI 域名的完整风险核验，涵盖 **SNI 本地快筛** 的协议与非 Cloudflare 校验，并追加中国大陆探针直连可达性与无中国境内 CDN 核验。
+面向选定或自定义 REALITY SNI 域名的完整风险核验，涵盖 **SNI 本地快筛** 的协议与非公共 CDN / 云边缘（含 Cloudflare、AWS CloudFront 等）校验，并追加中国大陆探针直连可达性与无中国境内 CDN 核验。
 _Avoid_：域名体检、防封检测、SNI 强校验

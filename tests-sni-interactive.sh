@@ -87,15 +87,9 @@ case " ${TEST_HEAD_FAIL_HOSTS:-} " in
 *" $host "*) exit 4 ;;
 esac
 printf '  HTTP/1.1 200 OK\n' >&2
-case " ${TEST_CF_RAY_HOSTS:-} " in
+case " ${TEST_EDGE_HEADER_HOSTS:-} " in
 *" $host "*)
-    printf '  cf-ray: fake-ray-id\n' >&2
-    exit 0
-    ;;
-esac
-case " ${TEST_CF_SERVER_HOSTS:-} " in
-*" $host "*)
-    printf '  sErVeR: CLoUdFlArE\n' >&2
+    printf '  %b\n' "${TEST_EDGE_HEADER_LINES:-}" >&2
     exit 0
     ;;
 esac
@@ -185,7 +179,7 @@ export TEST_PRIMARY_RESPONSE='{"countryCode":"US","city":"San Jose"}'
 export TEST_FALLBACK_RESPONSE='{"country":"US"}'
 export TEST_TLS_ALLOW_HOSTS= TEST_TLS_SLOW_HOSTS= TEST_TLS12_HOSTS= TEST_TLS_NO_ALPN_HOSTS=
 export TEST_TLS_DELAY_MS=3 TEST_TLS_SLOW_DELAY_MS=40
-export TEST_HEAD_FAIL_HOSTS= TEST_CF_RAY_HOSTS= TEST_CF_SERVER_HOSTS=
+export TEST_HEAD_FAIL_HOSTS= TEST_EDGE_HEADER_HOSTS= TEST_EDGE_HEADER_LINES=
 export TEST_RISKY_DOMAIN=
 
 write_fixture() {
@@ -350,28 +344,28 @@ assert_preserved() {
 }
 
 # --- Option 1: automatic speed test + quad check ---------------------------
-TEST_TLS_ALLOW_HOSTS='www.cdc.gov www.stanford.edu'
-TEST_TLS_SLOW_HOSTS='www.stanford.edu'
+TEST_TLS_ALLOW_HOSTS='historysanjose.org www.vta.org'
+TEST_TLS_SLOW_HOSTS='www.vta.org'
 run_case add-auto-number $'my-node\n\n1\n2\n'
 assert_status 0
-assert_sni "$CASE_DIR/conf/VLESS-REALITY-12345.json" www.stanford.edu
+assert_sni "$CASE_DIR/conf/VLESS-REALITY-12345.json" www.vta.org
 assert_output '当前地区本土推荐'
 assert_output '全球通用兜底池'
-assert_output 'SNI 四重体检: www.stanford.edu'
+assert_output 'SNI 四重体检: www.vta.org'
 assert_restarts 1
 [[ $(jq -r '.node_name' "$CASE_DIR/conf/.quan-meta/VLESS-REALITY-12345.json.meta.json") == my-node ]] \
     || fail "auto add did not save the node name"
-cdc_line=$(grep -n 'www.cdc.gov' "$CASE_DIR/output" | head -1 | cut -d: -f1 || true)
-stanford_line=$(grep -n 'www.stanford.edu' "$CASE_DIR/output" | head -1 | cut -d: -f1 || true)
-[[ $cdc_line -lt $stanford_line ]] || fail "candidates are not sorted by RTT ascending"
+history_line=$(grep -n 'historysanjose.org' "$CASE_DIR/output" | head -1 | cut -d: -f1 || true)
+vta_line=$(grep -n 'www.vta.org' "$CASE_DIR/output" | head -1 | cut -d: -f1 || true)
+[[ $history_line -lt $vta_line ]] || fail "candidates are not sorted by RTT ascending"
 pass 'interactive REALITY add: option 1 numbered selection'
 
 # --- Option 1 with HTTP2-REALITY and Enter default -------------------------
-TEST_TLS_ALLOW_HOSTS='www.cdc.gov'
+TEST_TLS_ALLOW_HOSTS='historysanjose.org'
 TEST_TLS_SLOW_HOSTS=
 run_case add-rh2-auto $'rh2-node\n\n1\n\n'
 assert_status 0
-assert_sni "$CASE_DIR/conf/VLESS-HTTP2-REALITY-12345.json" www.cdc.gov
+assert_sni "$CASE_DIR/conf/VLESS-HTTP2-REALITY-12345.json" historysanjose.org
 [[ $(jq -r '.inbounds[0].transport.type' "$CASE_DIR/conf/VLESS-HTTP2-REALITY-12345.json") == http ]] \
     || fail "HTTP2-REALITY node missing http transport"
 assert_restarts 1
@@ -390,7 +384,7 @@ pass 'interactive HTTP2-REALITY add: option 2 sanitizes manual domain'
 # --- Option 3 on HTTP2-REALITY: quick default, no probes -------------------
 run_case add-rh2-quick $'rh2-quick\n\n3\n'
 assert_status 0
-assert_sni "$CASE_DIR/conf/VLESS-HTTP2-REALITY-12345.json" www.amd.com
+assert_sni "$CASE_DIR/conf/VLESS-HTTP2-REALITY-12345.json" www.kit.edu
 assert_no_network
 assert_restarts 1
 pass 'interactive HTTP2-REALITY add: option 3 skips all probes'
@@ -405,10 +399,50 @@ assert_output 'SNI 四重体检: good.example.com'
 assert_restarts 1
 pass 'interactive add: manual domain sanitized, invalid input re-prompts'
 
+# --- Quad-check warning: edge platform warning, default N re-selects ----
+TEST_TLS_ALLOW_HOSTS='edge.example.com safe.example.com'
+TEST_EDGE_HEADER_HOSTS='edge.example.com'
+TEST_EDGE_HEADER_LINES='cf-ray: fake-ray-id'
+run_case add-edge-warn $'edge-node\n\n2\nedge.example.com\n\n2\nsafe.example.com\n'
+assert_status 0
+assert_sni "$CASE_DIR/conf/VLESS-REALITY-12345.json" safe.example.com
+assert_output '非公共 CDN / 云边缘: 告警'
+assert_output 'Cloudflare'
+assert_output '已放弃该域名，请重新选择。'
+assert_restarts 1
+TEST_EDGE_HEADER_HOSTS= TEST_EDGE_HEADER_LINES=
+pass 'quad-check warning: Cloudflare edge re-selects, then accepts a safe domain'
+
+# --- Quad-check warning: edge platform force-use -------------------------
+TEST_TLS_ALLOW_HOSTS='fastly.example.com'
+TEST_EDGE_HEADER_HOSTS='fastly.example.com'
+TEST_EDGE_HEADER_LINES='X-Fastly-Request-ID: fake-id'
+run_case add-edge-force $'force-edge\n\n2\nfastly.example.com\ny\n'
+assert_status 0
+assert_sni "$CASE_DIR/conf/VLESS-REALITY-12345.json" fastly.example.com
+assert_output 'Fastly'
+assert_output '已强制使用 SNI 域名'
+assert_restarts 1
+TEST_EDGE_HEADER_HOSTS= TEST_EDGE_HEADER_LINES=
+pass 'quad-check warning: Fastly edge force-used with explicit y'
+
+# --- Quad-check warning: edge platform then 0 cancels -------------------
+TEST_TLS_ALLOW_HOSTS='cancel.example.com'
+TEST_EDGE_HEADER_HOSTS='cancel.example.com'
+TEST_EDGE_HEADER_LINES='Server: AmazonS3'
+run_case add-edge-cancel $'cancel-edge\n\n2\ncancel.example.com\n\n0\n'
+assert_status 2
+[[ ! -e $CASE_DIR/conf/VLESS-REALITY-12345.json ]] || fail "edge cancel wrote a config file"
+[[ ! -e $CASE_DIR/restart.log ]] || fail "edge cancel restarted sing-box"
+assert_output 'AWS 边缘托管'
+assert_output '已取消 SNI 选择，未改动任何配置。'
+TEST_EDGE_HEADER_HOSTS= TEST_EDGE_HEADER_LINES=
+pass 'quad-check warning: edge platform then 0 cancels without writing config'
+
 # --- Option 3: quick default, no probes ------------------------------------
 run_case add-quick $'quick-node\n\n3\n'
 assert_status 0
-assert_sni "$CASE_DIR/conf/VLESS-REALITY-12345.json" www.amd.com
+assert_sni "$CASE_DIR/conf/VLESS-REALITY-12345.json" www.kit.edu
 assert_no_network
 assert_restarts 1
 pass 'interactive add: quick default skips speed test and quad check'
@@ -422,9 +456,9 @@ assert_output '已取消 SNI 选择，未改动任何配置。'
 pass 'interactive add: 0 returns without writing config or restarting'
 
 # --- Quad-check warning: default N returns to selection --------------------
-TEST_RISKY_DOMAIN='www.cdc.gov'
-TEST_TLS_ALLOW_HOSTS='www.cdc.gov www.stanford.edu safe.example.com'
-TEST_TLS_SLOW_HOSTS='www.stanford.edu'
+TEST_RISKY_DOMAIN='historysanjose.org'
+TEST_TLS_ALLOW_HOSTS='historysanjose.org www.vta.org safe.example.com'
+TEST_TLS_SLOW_HOSTS='www.vta.org'
 run_case warn-default $'warn-node\n\n1\n\n\n2\nsafe.example.com\n'
 assert_status 0
 assert_sni "$CASE_DIR/conf/VLESS-REALITY-12345.json" safe.example.com
@@ -435,11 +469,11 @@ assert_restarts 1
 pass 'quad-check warning: default N re-selects, then manual domain accepted'
 
 # --- Quad-check warning: explicit y force-uses ----------------------------
-TEST_TLS_ALLOW_HOSTS='www.cdc.gov www.stanford.edu'
-TEST_TLS_SLOW_HOSTS='www.stanford.edu'
+TEST_TLS_ALLOW_HOSTS='historysanjose.org'
+TEST_TLS_SLOW_HOSTS=
 run_case warn-force $'force-node\n\n1\n\ny\n'
 assert_status 0
-assert_sni "$CASE_DIR/conf/VLESS-REALITY-12345.json" www.cdc.gov
+assert_sni "$CASE_DIR/conf/VLESS-REALITY-12345.json" historysanjose.org
 assert_output '已强制使用 SNI 域名'
 assert_restarts 1
 TEST_RISKY_DOMAIN=
@@ -449,7 +483,7 @@ pass 'quad-check warning: explicit y force-uses the risky domain'
 TEST_TLS_ALLOW_HOSTS=
 run_case speedtest-default $'fail-node\n\n1\n1\ny\n'
 assert_status 0
-assert_sni "$CASE_DIR/conf/VLESS-REALITY-12345.json" www.amd.com
+assert_sni "$CASE_DIR/conf/VLESS-REALITY-12345.json" www.kit.edu
 assert_output '本地快筛未找到可用域名'
 assert_restarts 1
 pass 'speed test all fail: fallback to default overseas domain'
@@ -465,11 +499,11 @@ assert_restarts 1
 pass 'speed test all fail: fallback to manual domain input'
 
 # --- Existing REALITY node SNI change: option 1 ---------------------------
-TEST_TLS_ALLOW_HOSTS='www.cdc.gov www.stanford.edu'
-TEST_TLS_SLOW_HOSTS='www.stanford.edu'
+TEST_TLS_ALLOW_HOSTS='historysanjose.org www.vta.org'
+TEST_TLS_SLOW_HOSTS='www.vta.org'
 run_case change-auto $'1\n2\n'
 assert_status 0
-assert_sni "$CASE_DIR/conf/VLESS-REALITY-12345.json" www.stanford.edu
+assert_sni "$CASE_DIR/conf/VLESS-REALITY-12345.json" www.vta.org
 assert_preserved "$CASE_DIR/conf"
 assert_restarts 1
 pass 'change existing REALITY SNI: option 1 preserves identity and metadata'
@@ -487,7 +521,7 @@ pass 'change existing REALITY SNI: manual option preserves identity and metadata
 # --- Existing REALITY node SNI change: option 3 ---------------------------
 run_case change-quick $'3\n'
 assert_status 0
-assert_sni "$CASE_DIR/conf/VLESS-REALITY-12345.json" www.amd.com
+assert_sni "$CASE_DIR/conf/VLESS-REALITY-12345.json" www.kit.edu
 assert_preserved "$CASE_DIR/conf"
 assert_no_network
 assert_restarts 1
@@ -508,11 +542,11 @@ assert_no_network
 assert_restarts 2
 pass 'CLI explicit-SNI add and change make no network requests'
 
-TEST_TLS_ALLOW_HOSTS='www.cdc.gov'
+TEST_TLS_ALLOW_HOSTS='historysanjose.org'
 TEST_TLS_SLOW_HOSTS=
 run_case cli-auto ''
 assert_status 0
-assert_sni "$CASE_DIR/conf/VLESS-REALITY-12345.json" www.cdc.gov
+assert_sni "$CASE_DIR/conf/VLESS-REALITY-12345.json" historysanjose.org
 [[ -s $CASE_DIR/wget.log ]] || fail "CLI auto selection skipped location lookup"
 [[ -s $CASE_DIR/openssl.log ]] || fail "CLI auto selection skipped TLS probes"
 pass 'CLI automatic SNI selection still uses the non-interactive fast screen'

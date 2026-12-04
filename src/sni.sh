@@ -172,20 +172,20 @@ sni_location_region() {
 }
 
 # Regional pools. US city pools include the US national pool; DE includes EU.
-_sni_pool_us=(www.cdc.gov www.stanford.edu www.usps.com www.nasa.gov www.noaa.gov)
-_sni_pool_us_san_jose=(www.sccoe.org historysanjose.org www.rosicrucianpark.org "${_sni_pool_us[@]}")
-_sni_pool_us_los_angeles=(lamag.org "${_sni_pool_us[@]}")
-_sni_pool_ca=(www.utoronto.ca www.ubc.ca www.mcgill.ca www.uwaterloo.ca www.queensu.ca)
-_sni_pool_jp=(www.u-tokyo.ac.jp www.kyoto-u.ac.jp www.osaka-u.ac.jp www.tohoku.ac.jp www.nagoya-u.ac.jp)
-_sni_pool_hk=(www.hkapa.edu www.hsu.edu.hk www.hko.gov.hk www.archsd.gov.hk www.hku.hk www.cuhk.edu.hk www.polyu.edu.hk www.cityu.edu.hk)
-_sni_pool_sg=(trinitycollege.edu.sg www.nus.edu.sg www.ntu.edu.sg www.smu.edu.sg www.sutd.edu.sg)
-_sni_pool_tw=(www.ntu.edu.tw www.nthu.edu.tw www.nycu.edu.tw www.sinica.edu.tw www.ncku.edu.tw)
-_sni_pool_kr=(www.snu.ac.kr www.kaist.ac.kr www.yonsei.ac.kr www.korea.ac.kr www.postech.ac.kr)
-_sni_pool_gb=(www.ox.ac.uk www.cam.ac.uk www.imperial.ac.uk www.ucl.ac.uk www.ed.ac.uk)
-_sni_pool_de=(www.uni-frankfurt.de www.staedelmuseum.de liebieghaus.de www.schirn.de dff.film)
-_sni_pool_eu=(www.uva.nl www.kuleuven.be www.polimi.it www.upf.edu www.ethz.ch www.univie.ac.at www.helsinki.fi www.ku.dk www.uio.no www.uw.edu.pl)
+_sni_pool_us=(www.ufl.edu www.unr.edu www.washington.edu www.virginia.edu www.nd.edu)
+_sni_pool_us_san_jose=(historysanjose.org www.vta.org www.chabotcollege.edu www.gavilan.edu www.mpc.edu "${_sni_pool_us[@]}")
+_sni_pool_us_los_angeles=(lamag.org www.lmu.edu www.smc.edu www.pasadena.edu www.glendale.edu www.mtsac.edu "${_sni_pool_us[@]}")
+_sni_pool_ca=(www.uwo.ca www.uwindsor.ca www.cstj.qc.ca www.cegepst.qc.ca www.douglascollege.ca www.parl.ca)
+_sni_pool_jp=(www.titech.ac.jp www.nii.ac.jp www.ritsumei.ac.jp www.chuo-u.ac.jp www.tottori-u.ac.jp www.ehime-u.ac.jp)
+_sni_pool_hk=(www.hko.gov.hk www.hkapa.edu www.hkpl.gov.hk www.chuhai.edu.hk www.hkrit.org)
+_sni_pool_sg=(trinitycollege.edu.sg www.curtin.edu.sg www.sea.com www.stengg.com www.zoo.com.sg)
+_sni_pool_tw=(www.pccu.edu.tw www.ntcu.edu.tw www.twnic.tw www.kingbus.com.tw www.hlc.edu.tw www.cyc.edu.tw)
+_sni_pool_kr=(www.syu.ac.kr www.tvchosun.com www.obs.co.kr www.seoul.co.kr www.imbc.com)
+_sni_pool_gb=(www.strath.ac.uk www.reading.ac.uk www.bangor.ac.uk www.lse.ac.uk www.nottingham.ac.uk)
+_sni_pool_de=(www.fau.de www.hu-berlin.de www.uni-goettingen.de www.uni-stuttgart.de www.uni-ulm.de)
+_sni_pool_eu=(www.polimi.it www.univie.ac.at www.uio.no www.unibe.ch www.oru.se www.hkr.se)
 _sni_pool_de_merged=("${_sni_pool_de[@]}" "${_sni_pool_eu[@]}")
-_sni_pool_global=(www.amd.com www.ibm.com www.ebay.com www.tesla.com www.amazon.com)
+_sni_pool_global=(www.kit.edu www.unb.ca www.hit-u.ac.jp www.kau.se www.st-andrews.ac.uk)
 
 sni_pool_for_region() {
     local -a pool
@@ -211,7 +211,7 @@ sni_global_pool() {
     printf '%s\n' "${_sni_pool_global[@]}"
 }
 
-# Region pool followed by the overseas non-Cloudflare global fallback pool.
+# Region pool followed by the overseas non-public-CDN/cloud-edge global fallback pool.
 sni_static_pool() {
     local -a local_pool=() global_pool=() pool=()
     mapfile -t local_pool < <(sni_pool_for_region "${1:-global}")
@@ -280,10 +280,82 @@ sni_wget_detect_max_redirect() {
     fi
 }
 
+# Identify a known public CDN / cloud edge platform from lowercased HEAD
+# response headers. Prints the platform name, or nothing for ordinary origins.
+sni_edge_platform_from_headers() {
+    local headers=${1,,} line
+    while IFS= read -r line; do
+        line=${line%$'\r'}
+        if [[ $line =~ ^[[:space:]]*cf-ray: ]] ||
+            [[ $line =~ ^[[:space:]]*server:[[:space:]]*cloudflare ]]; then
+            printf 'Cloudflare\n'
+            return 0
+        fi
+        if [[ $line =~ ^[[:space:]]*x-amz-cf-(id|pop): ]] ||
+            { [[ $line =~ ^[[:space:]]*(via|x-cache|server): ]] && [[ $line == *cloudfront* ]]; }; then
+            printf 'AWS CloudFront\n'
+            return 0
+        fi
+        if [[ $line =~ ^[[:space:]]*server:[[:space:]]*amazons3 ]] ||
+            [[ $line =~ ^[[:space:]]*x-amz-(request-id|id-2): ]] ||
+            [[ $line =~ ^[[:space:]]*x-amzn-(requestid|trace-id): ]]; then
+            printf 'AWS 边缘托管\n'
+            return 0
+        fi
+        if [[ $line =~ ^[[:space:]]*x-fastly-request-id: ]] ||
+            [[ $line =~ ^[[:space:]]*fastly-restarts: ]] ||
+            [[ $line =~ ^[[:space:]]*x-served-by:.*cache- ]]; then
+            printf 'Fastly\n'
+            return 0
+        fi
+        if [[ $line =~ ^[[:space:]]*server:[[:space:]]*akamaighost ]] ||
+            [[ $line =~ ^[[:space:]]*x-akamai-transformed: ]] ||
+            [[ $line =~ ^[[:space:]]*akamai-grn: ]] ||
+            [[ $line =~ ^[[:space:]]*x-akamai-request-id: ]]; then
+            printf 'Akamai\n'
+            return 0
+        fi
+        if [[ $line =~ ^[[:space:]]*x-(azure-ref|msedge-ref|fd-healthprobe): ]]; then
+            printf 'Azure Front Door/Edge\n'
+            return 0
+        fi
+        if [[ $line =~ ^[[:space:]]*via:.*google ]] ||
+            [[ $line =~ ^[[:space:]]*server:[[:space:]]*(gws|gfe|sffe|esf)([[:space:]/]|$) ]]; then
+            printf 'Google Cloud CDN/GFE\n'
+            return 0
+        fi
+        if [[ $line =~ ^[[:space:]]*server:[[:space:]]*sucuri ]] ||
+            [[ $line =~ ^[[:space:]]*x-sucuri-id: ]]; then
+            printf 'Sucuri\n'
+            return 0
+        fi
+        if [[ $line =~ ^[[:space:]]*x-iinfo: ]] ||
+            [[ $line =~ ^[[:space:]]*x-cdn:.*(imperva|incapsula) ]]; then
+            printf 'Imperva/Incapsula\n'
+            return 0
+        fi
+        if [[ $line =~ ^[[:space:]]*server:[[:space:]]*netlify ]] ||
+            [[ $line =~ ^[[:space:]]*x-nf-request-id: ]]; then
+            printf 'Netlify\n'
+            return 0
+        fi
+        if [[ $line =~ ^[[:space:]]*server:[[:space:]]*vercel ]] ||
+            [[ $line =~ ^[[:space:]]*x-vercel-id: ]]; then
+            printf 'Vercel\n'
+            return 0
+        fi
+        if [[ $line =~ ^[[:space:]]*server:[[:space:]]*bunnycdn ]]; then
+            printf 'BunnyCDN\n'
+            return 0
+        fi
+    done <<<"$headers"
+    return 0
+}
+
 # Non-redirect HEAD probe detail.
-# Prints "ok", "cf-ray", "cf-server", or "head-fail".
-sni_probe_non_cf_detail() {
-    local host=$1 headers url
+# Prints "ok", "edge <platform>", or "head-fail".
+sni_probe_edge_detail() {
+    local host=$1 headers url platform
     local -a opts=(--no-check-certificate -q -S --spider -T "$_sni_head_timeout" -t 1)
     [[ $host ]] || return 1
     sni_wget_detect_max_redirect
@@ -296,21 +368,18 @@ sni_probe_non_cf_detail() {
         printf 'head-fail\n'
         return 0
     fi
-    if [[ ${headers,,} == *'cf-ray:'* ]]; then
-        printf 'cf-ray\n'
-        return 0
-    fi
-    if [[ ${headers,,} =~ server:[[:space:]]*cloudflare ]]; then
-        printf 'cf-server\n'
+    platform=$(sni_edge_platform_from_headers "$headers")
+    if [[ $platform ]]; then
+        printf 'edge %s\n' "$platform"
         return 0
     fi
     printf 'ok\n'
 }
 
-# Non-redirect HEAD probe; reject Cloudflare edge headers.
-sni_probe_non_cf() {
+# Non-redirect HEAD probe; reject public CDN / cloud edge responses.
+sni_probe_edge() {
     local host=$1 state
-    state=$(sni_probe_non_cf_detail "$host") || return 1
+    state=$(sni_probe_edge_detail "$host") || return 1
     [[ $state == ok ]]
 }
 
@@ -319,7 +388,7 @@ sni_local_fast_screen() {
     local host=$1 rtt
     [[ $host ]] || return 1
     rtt=$(sni_probe_tls13_h2 "$host") || return 1
-    sni_probe_non_cf "$host" || return 1
+    sni_probe_edge "$host" || return 1
     printf '%s\n' "$rtt"
 }
 
@@ -495,7 +564,7 @@ _sni_check_line() {
 # passes without risk warnings; public-probe failures degrade to a skip note.
 sni_quad_check() {
     local domain=$1
-    local tls_detail tls_state rtt noncf_state measurement results_count probe_status status_code resolved_ip country risk
+    local tls_detail tls_state rtt edge_state edge_platform measurement results_count probe_status status_code resolved_ip country risk
     local degraded=0
     local -a risks=()
 
@@ -521,22 +590,19 @@ sni_quad_check() {
         ;;
     esac
 
-    noncf_state=$(sni_probe_non_cf_detail "$domain") || noncf_state=
-    case $noncf_state in
+    edge_state=$(sni_probe_edge_detail "$domain") || edge_state=
+    case $edge_state in
     ok)
-        _sni_check_line 2 '非 Cloudflare' '通过'
+        _sni_check_line 2 '非公共 CDN / 云边缘' '通过'
         ;;
-    cf-ray)
-        _sni_check_line 2 '非 Cloudflare' '告警' '发现 Cloudflare cf-ray 响应头'
-        risks+=('使用 Cloudflare (cf-ray)')
-        ;;
-    cf-server)
-        _sni_check_line 2 '非 Cloudflare' '告警' '发现 Cloudflare Server 响应头'
-        risks+=('使用 Cloudflare (Server 响应头)')
+    edge\ *)
+        edge_platform=${edge_state#edge }
+        _sni_check_line 2 '非公共 CDN / 云边缘' '告警' "发现 $edge_platform 响应头"
+        risks+=("公共 CDN / 云边缘: $edge_platform")
         ;;
     *)
-        _sni_check_line 2 '非 Cloudflare' '告警' 'HEAD 请求失败或无有效响应'
-        risks+=('非 Cloudflare 核验失败')
+        _sni_check_line 2 '非公共 CDN / 云边缘' '告警' 'HEAD 请求失败或无有效响应'
+        risks+=('非公共 CDN / 云边缘 核验失败')
         ;;
     esac
 
@@ -721,7 +787,7 @@ sni_interactive_auto() {
     _sni_prepare_ranked_candidates
 
     if ((${#_sni_rank_domains[@]} == 0)); then
-        msg "\n本地快筛未找到可用域名（TLSv1.3、ALPN h2 或非 Cloudflare 校验全部失败）。"
+        msg "\n本地快筛未找到可用域名（TLSv1.3、ALPN h2 或非公共 CDN / 云边缘校验全部失败）。"
         msg "可以改用默认海外域名，或手动输入自定义域名。"
         default_domain=${_sni_pool_global[0]}
         while :; do
