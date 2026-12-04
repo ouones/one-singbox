@@ -644,6 +644,7 @@ assert_tty "SNI 建议: $tty_host1"
 assert_tty_not '自动选择延迟最低的候选'
 
 run_tty_case tty-number '6\nq\n' 0 "${tty_common_env[@]}"
+tty_host1=$(rank_host 1)
 tty_host6=$(rank_host 6)
 assert_tty "SNI 四重体检: $tty_host6"
 assert_tty_not "SNI 四重体检: $tty_host1"
@@ -654,6 +655,7 @@ assert_tty 'SNI 建议: custom.example.com'
 jq -e '.target == "custom.example.com"' "$workdir/tty-tty-custom/globalping-body.log" >/dev/null || fail "custom domain was not quad-checked"
 
 run_tty_case tty-loop '1\n2\n0\n' 0 "${tty_common_env[@]}"
+tty_host1=$(rank_host 1)
 tty_host2=$(rank_host 2)
 assert_tty "SNI 四重体检: $tty_host1"
 assert_tty "SNI 四重体检: $tty_host2"
