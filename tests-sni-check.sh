@@ -123,6 +123,13 @@ case ${TEST_TLS_MODE:-ok} in
   no-alpn)
     printf 'Protocol  : TLSv1.3\n'
     ;;
+  ok-nul)
+    printf 'Protocol  : TLSv1.3\nALPN protocol: h2\n\0\0\004\0\0\0\0\0\0\n'
+    ;;
+  fail-with-tls13)
+    printf 'Protocol  : TLSv1.3\nALPN protocol: h2\n'
+    exit 1
+    ;;
   *)
     printf 'Protocol  : TLSv1.3\nALPN protocol: h2\n'
     ;;
@@ -342,6 +349,7 @@ if [[ $TEST_SCENARIO == auto-* ]]; then
   rc=$?
   set -e
   [[ $rc == "$TEST_EXPECTED_RC" ]] || fail "expected exit $TEST_EXPECTED_RC, got $rc"
+  [[ $output != *'ignored null byte'* ]] || fail "unexpected bash null-byte warning in output"
   [[ $output == *'当前地区: us'* ]] || fail "missing detected region"
   [[ $output != *'用法:'* ]] || fail "no-argument call printed usage"
   [[ $output != *'请输入编号'* ]] || fail "non-TTY call prompted for input"
@@ -392,6 +400,7 @@ rc=$?
 set -e
 
 [[ $rc == "$TEST_EXPECTED_RC" ]] || fail "expected exit $TEST_EXPECTED_RC, got $rc"
+[[ $output != *'ignored null byte'* ]] || fail "unexpected bash null-byte warning in output"
 if [[ $TEST_EXPECTED_RC == 0 ]]; then
   [[ $output == *'SNI 建议:'* ]] || fail "missing SNI suggestion"
   [[ $output != *'体检结论: 存在'* ]] || fail "unexpected risk verdict"
@@ -570,6 +579,10 @@ run_case degrade-ipempty 'example.com' 0 1 '' \
   TEST_GLOBALPING_MODE=ok TEST_IP_LOOKUP_MODE=empty TEST_EXPECT_POLLS=1 TEST_EXPECT_IPINFO=1
 run_case degrade-local-risk 'example.com' 1 1 'TLSv1.3 握手失败' \
   TEST_GLOBALPING_MODE=postfail TEST_TLS_MODE=tls12 TEST_EXPECT_GLOBALPING=0 TEST_EXPECT_POLLS=0
+run_case pass-nul-bytes 'example.com' 0 0 '' \
+  TEST_GLOBALPING_MODE=ok TEST_IP_COUNTRY=US TEST_TLS_MODE=ok-nul TEST_EXPECT_POLLS=1 TEST_EXPECT_IPINFO=1 TEST_ALL_FOUR_PASS=1
+run_case risk-tls-nonzero-with-output 'example.com' 1 0 'TLSv1.3 握手失败' \
+  TEST_GLOBALPING_MODE=ok TEST_IP_COUNTRY=US TEST_TLS_MODE=fail-with-tls13 TEST_EXPECT_POLLS=1 TEST_EXPECT_IPINFO=1
 
 run_case auto-ok '' 0 0 '' \
   TEST_IP_COUNTRY=US TEST_GLOBALPING_MODE=ok

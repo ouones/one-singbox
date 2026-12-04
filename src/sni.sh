@@ -241,8 +241,11 @@ sni_probe_tls13_h2_detail() {
     local host=$1 start end output
     [[ $host ]] || return 1
     start=$(_sni_now_ms)
-    if ! output=$(_sni_no_proxy timeout "$_sni_probe_timeout" openssl s_client \
-        -connect "$host:443" -servername "$host" -alpn h2 -tls1_3 </dev/null 2>/dev/null); then
+    if ! output=$(
+        set -o pipefail
+        _sni_no_proxy timeout "$_sni_probe_timeout" openssl s_client \
+            -connect "$host:443" -servername "$host" -alpn h2 -tls1_3 </dev/null 2>/dev/null | tr -d '\0'
+    ); then
         printf 'tls13-fail\n'
         return 0
     fi
