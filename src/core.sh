@@ -81,7 +81,7 @@ core_load_module() {
 
 core_load_modules() {
     local mod
-    for mod in qrcode-deps meta uri route node relay; do
+    for mod in qrcode-deps meta uri route sni node relay; do
         core_load_module "$mod" || return 1
     done
     _core_modules_loaded=1
