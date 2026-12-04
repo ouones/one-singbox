@@ -2869,7 +2869,7 @@ update_menu() {
 system_tools_menu() {
     local choice_status
     while :; do
-        is_tmp_list=("启用 BBR" "DNS" "日志上限" "屏蔽回国流量 ($(block_cn_status_text))" "重装脚本")
+        is_tmp_list=("启用 BBR" "DNS" "日志上限" "屏蔽回国流量 ($(block_cn_status_text))" "重装脚本" "REALITY SNI 测速与体检")
         if menu_select parent is_system_tool "\n请选择系统设置:\n" "${is_tmp_list[@]}"; then
             choice_status=0
         else
@@ -2898,6 +2898,9 @@ system_tools_menu() {
             ;;
         5)
             menu_action get reinstall
+            ;;
+        6)
+            menu_action sni_check_interactive
             ;;
         esac
     done

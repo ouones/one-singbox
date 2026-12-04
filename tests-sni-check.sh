@@ -106,7 +106,12 @@ while (($#)); do
     *) shift ;;
   esac
 done
-/usr/bin/sleep 0.005
+delay_ms=${TEST_TLS_DELAY_MS:-5}
+if [[ " ${TEST_TLS_FAST_HOSTS:-} " == *" $host "* ]]; then
+  delay_ms=${TEST_TLS_FAST_DELAY_MS:-1}
+fi
+printf -v delay '0.%03d' "$delay_ms"
+/usr/bin/sleep "$delay"
 case ${TEST_TLS_MODE:-ok} in
   fail)
     printf 'connect: Connection refused\n' >&2
@@ -149,6 +154,84 @@ exit 0
 FAKE_SLEEP
 
 chmod +x "$fake_bin"/*
+
+cat >"$workdir/sni-tty-case.sh" <<'TTY_CASE'
+#!/usr/bin/env bash
+set -o pipefail
+
+case_dir=${TEST_LOG_DIR:?}
+export FAKE_WGET_LOG="$case_dir/wget.log"
+export FAKE_WGET_ENV_LOG="$case_dir/wget-env.log"
+export FAKE_GLOBALPING_BODY_LOG="$case_dir/globalping-body.log"
+export FAKE_OPENSSL_LOG="$case_dir/openssl.log"
+export FAKE_OPENSSL_ENV_LOG="$case_dir/openssl-env.log"
+export FAKE_OPENSSL_HOST_LOG="$case_dir/openssl-host.log"
+export TIMEOUT_LOG="$case_dir/timeout.log"
+export TIMEOUT_ARGS_LOG="$case_dir/timeout-args.log"
+export FAKE_SLEEP_LOG="$case_dir/sleep.log"
+export FAKE_SYSTEM_LOG="$case_dir/system.log"
+: >"$FAKE_WGET_LOG"
+: >"$FAKE_WGET_ENV_LOG"
+: >"$FAKE_GLOBALPING_BODY_LOG"
+: >"$FAKE_OPENSSL_LOG"
+: >"$FAKE_OPENSSL_ENV_LOG"
+: >"$FAKE_OPENSSL_HOST_LOG"
+: >"$TIMEOUT_LOG"
+: >"$TIMEOUT_ARGS_LOG"
+: >"$FAKE_SLEEP_LOG"
+: >"$FAKE_SYSTEM_LOG"
+
+export http_proxy=http://script-proxy.invalid
+export https_proxy=http://script-proxy.invalid
+export HTTP_PROXY=http://script-proxy.invalid
+export HTTPS_PROXY=http://script-proxy.invalid
+export ALL_PROXY=http://script-proxy.invalid
+export all_proxy=http://script-proxy.invalid
+
+source "$CORE_FILE"
+
+is_sh_dir=$TEST_SH_DIR
+is_core_dir="$case_dir/core"
+is_conf_dir="$case_dir/conf"
+is_config_json="$case_dir/config.json"
+is_core_bin="$TEST_BIN/sing-box"
+is_core_ver=1.14.0
+is_dont_show_info=1
+is_no_manage_msg=1
+is_dont_get_ip=1
+export ip=203.0.113.10
+mkdir -p "$is_core_dir" "$is_conf_dir/.quan-meta"
+cat >"$is_config_json" <<'EOF'
+{"dns":{},"route":{"default_domain_resolver":"local"},"outbounds":[{"tag":"direct","type":"direct"}]}
+EOF
+cat >"$is_conf_dir/VLESS-REALITY-12345.json" <<'EOF'
+{"inbounds":[{"tag":"VLESS-REALITY-12345.json","type":"vless","listen":"::","listen_port":12345,"users":[{"uuid":"11111111-1111-1111-1111-111111111111","flow":"xtls-rprx-vision"}],"tls":{"enabled":true,"server_name":"old.example.com","reality":{"enabled":true,"handshake":{"server":"old.example.com","server_port":443},"private_key":"private-key-value","short_id":[""]}}}],"outbounds":[{"type":"direct"}]}
+EOF
+jq -n '{node_name:"KeptName",custom:"preserve"}' >"$is_conf_dir/.quan-meta/VLESS-REALITY-12345.json.meta.json"
+is_port_used() { return 1; }
+manage() { :; }
+
+cp -a "$is_conf_dir" "$case_dir/conf.before"
+cp "$is_config_json" "$case_dir/config.before"
+
+set +e
+case $TEST_SCENARIO in
+menu-*)
+    system_tools_menu
+    ;;
+*)
+    main sni-check
+    ;;
+esac
+rc=$?
+set -e
+
+diff -r "$case_dir/conf.before" "$is_conf_dir" >/dev/null || { echo 'read-only check failed: configuration directory changed' >&2; exit 90; }
+cmp -s "$case_dir/config.before" "$is_config_json" || { echo 'read-only check failed: config.json changed' >&2; exit 90; }
+[[ ! -s $FAKE_SYSTEM_LOG ]] || { echo 'read-only check failed: service or sing-box command invoked' >&2; exit 91; }
+exit "$rc"
+TTY_CASE
+
 
 fail() {
   echo "FAIL: $1" >&2
@@ -253,6 +336,43 @@ assert_read_only() {
   [[ ! -s $FAKE_SYSTEM_LOG ]] || fail "service or sing-box command was invoked: $(tr '\n' ';' <"$FAKE_SYSTEM_LOG")"
 }
 
+if [[ $TEST_SCENARIO == auto-* ]]; then
+  set +e
+  output=$(main sni-check 2>&1)
+  rc=$?
+  set -e
+  [[ $rc == "$TEST_EXPECTED_RC" ]] || fail "expected exit $TEST_EXPECTED_RC, got $rc"
+  [[ $output == *'当前地区: us'* ]] || fail "missing detected region"
+  [[ $output != *'用法:'* ]] || fail "no-argument call printed usage"
+  [[ $output != *'请输入编号'* ]] || fail "non-TTY call prompted for input"
+  if [[ $TEST_SCENARIO == auto-ok ]]; then
+    [[ $output == *'SNI 测速排行'* && $output == *'当前地区本土推荐'* && $output == *'全球通用兜底池'* ]] || fail "missing grouped ranking"
+    printf '%s\n' "$output" | awk '$1 ~ /^[0-9]+\)$/ { n=$1; sub(/\).*/, "", n); if (n != ++count) bad=1 } END { if (bad || count != 10) exit 1 }' || fail "ranking is not numbered 1-10 consecutively"
+    auto_host=$(printf '%s\n' "$output" | awk '$1 == "1)" { print $2; exit }')
+    auto_second=$(printf '%s\n' "$output" | awk '$1 == "2)" { print $2; exit }')
+    [[ $auto_host && $auto_second ]] || fail "missing ranked candidates"
+    [[ $output == *"自动选择延迟最低的候选: $auto_host"* ]] || fail "missing automatic #1 selection"
+    [[ $output == *"SNI 四重体检: $auto_host"* ]] || fail "did not quad-check the #1 candidate"
+    [[ $output == *"SNI 建议: $auto_host"* ]] || fail "missing recommendation"
+    [[ $(count_lines "probed $auto_host" "$FAKE_OPENSSL_HOST_LOG") == 2 ]] || fail "expected the #1 candidate to be screened once and quad-checked once"
+    [[ $(count_lines "probed $auto_second" "$FAKE_OPENSSL_HOST_LOG") == 1 ]] || fail "quad-check ran on more than the #1 candidate"
+    jq -e --arg target "$auto_host" '.target == $target' "$FAKE_GLOBALPING_BODY_LOG" >/dev/null || fail "Globalping target is not the #1 candidate"
+  else
+    [[ $output == *'候选池测速全部未命中'* ]] || fail "missing all-candidates-failed message"
+    [[ $output != *'SNI 测速排行'* ]] || fail "printed a ranking with no candidates"
+    [[ $output != *'SNI 四重体检'* ]] || fail "ran a quad check with no candidates"
+    [[ ! -s $FAKE_GLOBALPING_BODY_LOG ]] || fail "unexpected Globalping measurement"
+  fi
+  while IFS= read -r line; do
+    [[ $line == *'-t 1'* ]] || fail "wget call without retry limit: $line"
+    [[ $line == *'-T '* ]] || fail "wget call without timeout: $line"
+  done <"$FAKE_WGET_LOG"
+  assert_proxy_clean
+  assert_read_only
+  echo "PASS: $TEST_SCENARIO"
+  exit 0
+fi
+
 if [[ $TEST_SCENARIO == sb-sni-unaffected ]]; then
   set +e
   output=$(main sni VLESS-REALITY-12345.json manual.example.com 2>&1)
@@ -302,10 +422,6 @@ if [[ ${TEST_ALL_FOUR_PASS:-0} == 1 ]]; then
     [[ $output == *"$line"* ]] || fail "missing passing check: $line"
   done
 fi
-if [[ ${TEST_EXPECT_USAGE:-0} == 1 ]]; then
-  [[ $output == *'用法:'* && $output == *'sni-check <domain>'* ]] || fail "missing usage text"
-fi
-
 if [[ ${TEST_EXPECT_NO_NETWORK:-0} == 1 ]]; then
   assert_no_network
   assert_read_only
@@ -353,6 +469,55 @@ fi
 assert_read_only
 echo "PASS: $TEST_SCENARIO"
 CASE
+}
+
+run_tty_case() {
+  local name=$1 input=$2 expected_rc=$3
+  shift 3
+  echo "--- $name"
+  CASE_NAME=$name
+  local log_dir="$workdir/tty-$name"
+  mkdir -p "$log_dir"
+  set +e
+  tty_output=$(printf '%b' "$input" | env TEST_SCENARIO="$name" TEST_LOG_DIR="$log_dir" \
+    CORE_FILE="$repo_root/src/core.sh" TEST_BIN="$fake_bin" TEST_SH_DIR="$repo_root" \
+    PATH="$fake_bin:$PATH" "$@" \
+    script -qec "bash '$workdir/sni-tty-case.sh'" /dev/null 2>&1)
+  tty_rc=$?
+  set -e
+  [[ $tty_rc == "$expected_rc" ]] || fail "$name: expected exit $expected_rc, got $tty_rc"
+}
+
+assert_tty() {
+  [[ $tty_output == *"$1"* ]] || fail "$CASE_NAME: missing output: $1"
+}
+
+assert_tty_not() {
+  [[ $tty_output != *"$1"* ]] || fail "$CASE_NAME: unexpected output: $1"
+}
+
+rank_host() {
+  awk -v want="$1" '$1 == want ")" { print $2; exit }' <<<"$tty_output"
+}
+
+assert_rank_shape() {
+  awk '
+    /当前地区本土推荐:/ { group="local"; next }
+    /全球通用兜底池:/ { group="global"; next }
+    $1 ~ /^[0-9]+\)$/ {
+      n=$1
+      sub(/\).*/, "", n)
+      if (n != ++count) bad=1
+      rtt=$(NF-1)+0
+      if (group != "" && seen[group] && rtt < last[group]) bad=1
+      last[group]=rtt
+      seen[group]=1
+      counts[group]++
+    }
+    END {
+      if (bad || count != 10 || counts["local"] != 5 || counts["global"] != 5) exit 1
+    }
+  ' <<<"$tty_output" || fail "$CASE_NAME: ranking is not numbered consecutively or not RTT-ascending per group"
 }
 
 run_case all-pass 'https://Example.COM:443/path?x=1' 0 0 '' \
@@ -406,8 +571,11 @@ run_case degrade-ipempty 'example.com' 0 1 '' \
 run_case degrade-local-risk 'example.com' 1 1 'TLSv1.3 握手失败' \
   TEST_GLOBALPING_MODE=postfail TEST_TLS_MODE=tls12 TEST_EXPECT_GLOBALPING=0 TEST_EXPECT_POLLS=0
 
-run_case no-args '' 1 0 '' \
-  TEST_EXPECT_USAGE=1 TEST_EXPECT_NO_NETWORK=1
+run_case auto-ok '' 0 0 '' \
+  TEST_IP_COUNTRY=US TEST_GLOBALPING_MODE=ok
+run_case auto-all-fail '' 1 0 '' \
+  TEST_HEAD_MODE=fail TEST_TLS_DELAY_MS=1
+
 run_case invalid-no-dot 'not-a-domain' 1 0 '缺少点分隔的顶级域名' \
   TEST_EXPECT_NO_NETWORK=1
 run_case invalid-leading-hyphen '-bad.example.com' 1 0 '不能以连字符' \
@@ -426,5 +594,56 @@ run_case invalid-whitespace '   ' 1 0 '域名不能为空' \
   TEST_EXPECT_NO_NETWORK=1
 
 run_case sb-sni-unaffected '' 0 0 '' TEST_EXPECT_NO_NETWORK=1
+
+tty_common_env=(
+  TEST_IP_COUNTRY=US
+  TEST_GLOBALPING_MODE=ok
+)
+
+run_tty_case tty-default '\nq\n' 0 "${tty_common_env[@]}"
+assert_tty 'SNI 测速排行'
+assert_tty '当前地区本土推荐'
+assert_tty '全球通用兜底池'
+assert_rank_shape
+tty_host1=$(rank_host 1)
+tty_host6=$(rank_host 6)
+[[ $tty_host1 && $tty_host6 ]] || fail "tty-default: missing ranked candidates"
+assert_tty "SNI 四重体检: $tty_host1"
+assert_tty "SNI 建议: $tty_host1"
+assert_tty_not '自动选择延迟最低的候选'
+
+run_tty_case tty-number '6\nq\n' 0 "${tty_common_env[@]}"
+tty_host6=$(rank_host 6)
+assert_tty "SNI 四重体检: $tty_host6"
+assert_tty_not "SNI 四重体检: $tty_host1"
+
+run_tty_case tty-custom 'HTTPS://Custom.Example.COM:443/x\nq\n' 0 "${tty_common_env[@]}"
+assert_tty 'SNI 四重体检: custom.example.com'
+assert_tty 'SNI 建议: custom.example.com'
+jq -e '.target == "custom.example.com"' "$workdir/tty-tty-custom/globalping-body.log" >/dev/null || fail "custom domain was not quad-checked"
+
+run_tty_case tty-loop '1\n2\n0\n' 0 "${tty_common_env[@]}"
+tty_host2=$(rank_host 2)
+assert_tty "SNI 四重体检: $tty_host1"
+assert_tty "SNI 四重体检: $tty_host2"
+
+run_tty_case tty-quit-q 'q\n' 0 "${tty_common_env[@]}"
+assert_tty '请输入编号'
+assert_tty_not 'SNI 四重体检'
+
+run_tty_case tty-quit-zero '0\n' 0 "${tty_common_env[@]}"
+assert_tty '请输入编号'
+assert_tty_not 'SNI 四重体检'
+
+run_tty_case menu-entry-q '6\nq\n\n0\n' 0 "${tty_common_env[@]}"
+assert_tty 'REALITY SNI 测速与体检'
+assert_tty 'SNI 测速排行'
+assert_tty '按回车返回菜单。'
+[[ $(grep -Fc '请选择系统设置' <<<"$tty_output") -ge 2 ]] || fail "menu did not redraw after leaving the SNI entry"
+
+run_tty_case menu-entry-zero '6\n0\n\n0\n' 0 "${tty_common_env[@]}"
+assert_tty 'REALITY SNI 测速与体检'
+assert_tty 'SNI 测速排行'
+assert_tty '按回车返回菜单。'
 
 echo 'All SNI check tests passed.'

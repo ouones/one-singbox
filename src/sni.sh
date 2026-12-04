@@ -393,6 +393,64 @@ sni_select_auto() {
     sni_pick_random "${static_pool[@]}"
 }
 
+# Screen the detected region's local pool and the overseas fallback pool, then
+# store the qualified candidates in display order: local group first, global
+# group second, each sorted by handshake RTT ascending.
+sni_speedtest_rank_groups() {
+    local region=${1:-global} rtt host group
+    local -a pool=()
+    _sni_rank_domains=()
+    _sni_rank_rtts=()
+    _sni_rank_groups=()
+    if [[ $region == global ]]; then
+        group=global
+        mapfile -t pool < <(sni_global_pool)
+    else
+        group=local
+        mapfile -t pool < <(sni_pool_for_region "$region")
+    fi
+    while IFS=' ' read -r rtt host; do
+        [[ $host ]] || continue
+        _sni_rank_domains+=("$host")
+        _sni_rank_rtts+=("$rtt")
+        _sni_rank_groups+=("$group")
+    done < <(sni_fast_screen_pool "${pool[@]}")
+    if [[ $region != global ]]; then
+        mapfile -t pool < <(sni_global_pool)
+        while IFS=' ' read -r rtt host; do
+            [[ $host ]] || continue
+            _sni_rank_domains+=("$host")
+            _sni_rank_rtts+=("$rtt")
+            _sni_rank_groups+=('global')
+        done < <(sni_fast_screen_pool "${pool[@]}")
+    fi
+}
+
+# Render the ranked candidates grouped by pool with consecutive numbering
+# across the whole displayed list.
+sni_render_ranked_candidates() {
+    local i printed group label
+    if ((${#_sni_rank_domains[@]} == 0)); then
+        return 1
+    fi
+    msg "\nSNI 测速排行（SNI 本地快筛，按握手 RTT 升序）:"
+    for group in local global; do
+        case $group in
+        local) label='当前地区本土推荐' ;;
+        global) label='全球通用兜底池' ;;
+        esac
+        printed=0
+        for i in "${!_sni_rank_domains[@]}"; do
+            [[ ${_sni_rank_groups[i]} == "$group" ]] || continue
+            if ((printed == 0)); then
+                msg "\n$label:"
+                printed=1
+            fi
+            printf '  %2d) %-44s %s ms\n' "$((i + 1))" "${_sni_rank_domains[i]}" "${_sni_rank_rtts[i]}"
+        done
+    done
+}
+
 # Run a Globalping HTTPS HEAD measurement from a mainland China probe and
 # return the finished measurement JSON. Any API, timeout, rate-limit, or
 # malformed-response failure returns 1 so callers can degrade gracefully.
@@ -535,14 +593,71 @@ sni_quad_check() {
     return 0
 }
 
-# Read-only `sb sni-check <domain>` entrypoint. The no-argument interactive
-# flow is intentionally left for the follow-up ticket.
+# Non-TTY no-argument flow: rank the pools, then quad-check the lowest-RTT
+# candidate without ever waiting for input.
+sni_check_auto() {
+    local region domain
+    region=$(sni_location_region) || region=global
+    [[ $region ]] || region=global
+    msg "当前地区: $region"
+    msg '正在并发执行 SNI 本地快筛...'
+    sni_speedtest_rank_groups "$region"
+    if ((${#_sni_rank_domains[@]} == 0)); then
+        msg '\n候选池测速全部未命中：当前地区本土池与全球兜底池均无通过 SNI 本地快筛的域名。'
+        return 1
+    fi
+    sni_render_ranked_candidates
+    domain=${_sni_rank_domains[0]}
+    msg "\n自动选择延迟最低的候选: $domain（${_sni_rank_rtts[0]} ms）"
+    sni_quad_check "$domain"
+}
+
+# TTY no-argument flow: show the grouped ranking, then quad-check the chosen
+# number, the default #1, or any custom domain until q/0 exits.
+sni_check_interactive() {
+    local region choice domain
+    region=$(sni_location_region) || region=global
+    [[ $region ]] || region=global
+    msg "当前地区: $region"
+    msg '正在并发执行 SNI 本地快筛...'
+    sni_speedtest_rank_groups "$region"
+    if ((${#_sni_rank_domains[@]} == 0)); then
+        msg '\n候选池测速全部未命中：当前地区本土池与全球兜底池均无通过 SNI 本地快筛的域名。'
+        return 1
+    fi
+    sni_render_ranked_candidates
+    while :; do
+        printf '\n请输入编号（回车默认 1），或直接输入域名体检（q/0 退出）: '
+        form_read -r choice || return 1
+        case $choice in
+        '') choice=1 ;;
+        q | Q | 0) return 0 ;;
+        esac
+        if [[ $choice =~ ^[1-9][0-9]*$ ]]; then
+            if ((10#$choice > ${#_sni_rank_domains[@]})); then
+                warn "编号超出范围，请输入 1-${#_sni_rank_domains[@]}"
+                continue
+            fi
+            domain=${_sni_rank_domains[10#$choice - 1]}
+        else
+            domain=$(sni_sanitize_domain "$choice")
+            sni_validate_domain "$domain" || continue
+        fi
+        sni_quad_check "$domain" || :
+    done
+}
+
+# Read-only `sb sni-check [domain]` entrypoint. Without a domain it ranks the
+# pools on a TTY and quad-checks #1 automatically when stdin is not a TTY.
 sni_check_cli() {
     local raw=${1:-} domain
     if [[ ! $raw ]]; then
-        printf '用法: %s sni-check <domain>\n' "${is_core:-sb}"
-        printf '对指定域名执行 SNI 四重体检（只读，不修改配置、不重启服务）\n'
-        return 1
+        if [[ -t 0 ]]; then
+            sni_check_interactive
+        else
+            sni_check_auto
+        fi
+        return
     fi
     domain=$(sni_sanitize_domain "$raw")
     sni_validate_domain "$domain" || return 1
