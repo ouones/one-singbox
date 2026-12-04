@@ -199,6 +199,8 @@ EOF
 cat >"$workdir/runner.sh" <<'RUNNER'
 set -o pipefail
 source "$CORE_FILE"
+_sni_local_sample_size=0
+_sni_global_sample_size=0
 is_sh_dir=$TEST_SH_DIR
 is_core_dir="$CASE_DIR/core"
 is_conf_dir="$CASE_DIR/conf"

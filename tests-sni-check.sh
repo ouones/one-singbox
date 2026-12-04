@@ -357,7 +357,7 @@ if [[ $TEST_SCENARIO == auto-* ]]; then
   [[ $output != *'请输入编号'* ]] || fail "non-TTY call prompted for input"
   if [[ $TEST_SCENARIO == auto-ok ]]; then
     [[ $output == *'SNI 测速排行'* && $output == *'当前地区本土推荐'* && $output == *'全球通用兜底池'* ]] || fail "missing grouped ranking"
-    printf '%s\n' "$output" | awk '$1 ~ /^[0-9]+\)$/ { n=$1; sub(/\).*/, "", n); if (n != ++count) bad=1 } END { if (bad || count != 10) exit 1 }' || fail "ranking is not numbered 1-10 consecutively"
+    printf '%s\n' "$output" | awk '$1 ~ /^[0-9]+\)$/ { n=$1; sub(/\).*/, "", n); if (n != ++count) bad=1 } END { if (bad || count != 14) exit 1 }' || fail "ranking is not numbered 1-14 consecutively"
     auto_host=$(printf '%s\n' "$output" | awk '$1 == "1)" { print $2; exit }')
     auto_second=$(printf '%s\n' "$output" | awk '$1 == "2)" { print $2; exit }')
     [[ $auto_host && $auto_second ]] || fail "missing ranked candidates"
@@ -526,7 +526,7 @@ assert_rank_shape() {
       counts[group]++
     }
     END {
-      if (bad || count != 10 || counts["local"] != 5 || counts["global"] != 5) exit 1
+      if (bad || count != 14 || counts["local"] != 10 || counts["global"] != 4) exit 1
     }
   ' <<<"$tty_output" || fail "$CASE_NAME: ranking is not numbered consecutively or not RTT-ascending per group"
 }

@@ -158,6 +158,7 @@ run_case() {
   local core_file=$1 scenario=$2 primary_body=$3 fallback_body=$4 expected=$5 choice=${6:-first}
   CORE_FILE="$core_file" TEST_SCENARIO="$scenario" TEST_PRIMARY_BODY="$primary_body" \
     TEST_FALLBACK_BODY="$fallback_body" TEST_EXPECTED="$expected" SHUF_CHOICE="$choice" \
+    _sni_local_sample_size=0 _sni_global_sample_size=0 \
     FAKE_CORE="$fake_bin/sing-box" TEST_BIN="$fake_bin" TEST_SH_DIR="$repo_root" \
     PATH="$fake_bin:$PATH" bash <<'CASE'
 set -o pipefail
@@ -254,6 +255,9 @@ create-gb)
 create-de)
   TEST_TLS_ALLOW_HOSTS='www.fau.de www.polimi.it'
   TEST_TLS_SLOW_HOSTS='www.fau.de'
+  ;;
+create-nl)
+  TEST_TLS_ALLOW_HOSTS='www.rijksoverheid.nl'
   ;;
 create-eu)
   TEST_TLS_ALLOW_HOSTS='www.polimi.it'
@@ -615,7 +619,7 @@ for core_file in "$repo_root/src/core.sh"; do
   expect_case "$core_file" create-us-no-city '{"countryCode":"US"}' '' www.unr.edu
   expect_case "$core_file" create-us-empty-city '{"countryCode":"US","city":""}' '' www.virginia.edu
   expect_case "$core_file" create-us-california '{"countryCode":"US","city":"California","regionCode":"CA"}' '' www.nd.edu
-  expect_case "$core_file" create-non-us-san-jose '{"countryCode":"NL","city":"San Jose"}' '' www.kit.edu
+  expect_case "$core_file" create-non-us-san-jose '{"countryCode":"IT","city":"San Jose"}' '' www.kit.edu
   expect_case "$core_file" create-us-bad-city '{"countryCode":"US","city":7}' '' www.washington.edu
   expect_case "$core_file" create-ca '{"countryCode":"CA"}' '' www.uwo.ca
   expect_case "$core_file" create-jp '{"countryCode":"JP"}' '' www.titech.ac.jp
@@ -625,6 +629,7 @@ for core_file in "$repo_root/src/core.sh"; do
   expect_case "$core_file" create-kr '{"countryCode":"KR"}' '' www.syu.ac.kr
   expect_case "$core_file" create-gb '{"countryCode":"GB"}' '' www.strath.ac.uk
   expect_case "$core_file" create-de '{"countryCode":"DE"}' '' www.polimi.it
+  expect_case "$core_file" create-nl '{"countryCode":"NL"}' '' www.rijksoverheid.nl
   expect_case "$core_file" create-eu '{"countryCode":"IT"}' '' www.polimi.it
   expect_case "$core_file" create-unknown '{"countryCode":"BR"}' '' www.kit.edu
   expect_case "$core_file" fallback-primary '' 'SG' trinitycollege.edu.sg
@@ -639,7 +644,7 @@ for core_file in "$repo_root/src/core.sh"; do
   expect_case "$core_file" local-priority '{"countryCode":"DE"}' '' www.fau.de
   expect_case "$core_file" global-fallback '{"countryCode":"CA"}' '' www.kit.edu
   expect_case "$core_file" screen-all-fail-first '{"countryCode":"DE"}' '' www.fau.de first
-  expect_case "$core_file" screen-all-fail-last '{"countryCode":"DE"}' '' www.st-andrews.ac.uk last
+  expect_case "$core_file" screen-all-fail-last '{"countryCode":"DE"}' '' www.curtin.edu.au last
   expect_case "$core_file" screen-shuf-broken '{"countryCode":"DE"}' '' www.fau.de first
   expect_case "$core_file" screen-tls12 '{"countryCode":"DE"}' '' www.hu-berlin.de
   expect_case "$core_file" screen-no-alpn '{"countryCode":"DE"}' '' www.hu-berlin.de
@@ -691,25 +696,37 @@ removed_static_domains=(
 static_pool_names=(
   _sni_pool_us _sni_pool_us_san_jose _sni_pool_us_los_angeles
   _sni_pool_ca _sni_pool_jp _sni_pool_hk _sni_pool_sg _sni_pool_tw
-  _sni_pool_kr _sni_pool_gb _sni_pool_de _sni_pool_eu
-  _sni_pool_de_merged _sni_pool_global
+  _sni_pool_kr _sni_pool_gb _sni_pool_de _sni_pool_nl _sni_pool_eu
+  _sni_pool_de_merged _sni_pool_nl_merged _sni_pool_gb_merged _sni_pool_global
 )
 for pool_name in "${static_pool_names[@]}"; do
   eval "pool=(\"\${${pool_name}[@]}\")"
-  ((${#pool[@]} >= 4)) || fail "$pool_name has fewer than 4 candidates"
+  ((${#pool[@]} >= 15)) || fail "$pool_name has fewer than 15 candidates (${#pool[@]})"
   mapfile -t deduped < <(sni_dedup_pool "${pool[@]}")
   ((${#deduped[@]} == ${#pool[@]})) || fail "$pool_name contains duplicate candidates"
   for removed in "${removed_static_domains[@]}"; do
     [[ " ${pool[*]} " != *" $removed "* ]] || fail "$pool_name still contains removed domain $removed"
   done
 done
-((${#_sni_pool_global[@]} >= 5)) || fail 'global pool has fewer than 5 candidates'
-((${#_sni_pool_us[@]} >= 5)) || fail 'US pool has fewer than 5 candidates'
+((${#_sni_pool_global[@]} >= 15)) || fail 'global pool has fewer than 15 candidates'
+((${#_sni_pool_us[@]} >= 20)) || fail 'US pool has fewer than 20 candidates'
+((${#_sni_pool_de[@]} >= 20)) || fail 'DE pool has fewer than 20 candidates'
+((${#_sni_pool_nl[@]} >= 20)) || fail 'NL pool has fewer than 20 candidates'
+((${#_sni_pool_gb[@]} >= 20)) || fail 'GB pool has fewer than 20 candidates'
 [[ ${_sni_pool_global[0]} == www.kit.edu ]] || fail "unexpected global default domain: ${_sni_pool_global[0]}"
+[[ $(sni_region_for_country NL '') == nl ]] || fail 'NL did not map to nl region'
+[[ $(sni_region_for_country FR '') == eu ]] || fail 'FR did not map to eu region'
 
-for region in us us-san-jose us-los-angeles ca jp hk sg tw kr gb de eu global; do
+mapfile -t all_unique_domains < <(sni_dedup_pool \
+  "${_sni_pool_us[@]}" "${_sni_pool_us_san_jose[@]}" "${_sni_pool_us_los_angeles[@]}" \
+  "${_sni_pool_ca[@]}" "${_sni_pool_jp[@]}" "${_sni_pool_hk[@]}" "${_sni_pool_sg[@]}" \
+  "${_sni_pool_tw[@]}" "${_sni_pool_kr[@]}" "${_sni_pool_gb[@]}" "${_sni_pool_de[@]}" \
+  "${_sni_pool_nl[@]}" "${_sni_pool_eu[@]}" "${_sni_pool_global[@]}")
+((${#all_unique_domains[@]} == 235)) || fail "expected 235 unique domains across all pools, got ${#all_unique_domains[@]}"
+
+for region in us us-san-jose us-los-angeles ca jp hk sg tw kr gb de nl eu global; do
   mapfile -t region_pool < <(sni_pool_for_region "$region")
-  ((${#region_pool[@]} >= 4)) || fail "$region pool has fewer than 4 candidates"
+  ((${#region_pool[@]} >= 15)) || fail "$region pool has fewer than 15 candidates"
   mapfile -t static_pool < <(sni_static_pool "$region")
   ((${#static_pool[@]} >= ${#region_pool[@]})) || fail "$region static pool lost local candidates"
   for index in "${!region_pool[@]}"; do
@@ -718,5 +735,37 @@ for region in us us-san-jose us-los-angeles ca jp hk sg tw kr gb de eu global; d
   mapfile -t deduped < <(sni_dedup_pool "${static_pool[@]}")
   ((${#deduped[@]} == ${#static_pool[@]})) || fail "$region static pool contains duplicates"
 done
+
+# --- Sampled screening contract checks ---
+# 1) When sampled batch succeeds, probe count is capped at _sni_local_sample_size (10 < 35).
+sampled_log="$workdir/sampled-probes.log"
+: >"$sampled_log"
+sni_fast_screen_pool() {
+  local h
+  for h in "$@"; do
+    printf '%s\n' "$h" >>"$sampled_log"
+    printf '10 %s\n' "$h"
+  done
+}
+mapfile -t sampled_out < <(_sni_screen_pool_sampled 10 "${_sni_pool_nl_merged[@]}")
+((${#sampled_out[@]} == 10)) || fail "sampled screen returned ${#sampled_out[@]} results instead of 10"
+(($(wc -l <"$sampled_log") == 10)) || fail "sampled screen probed $(wc -l <"$sampled_log") hosts instead of 10"
+
+# 2) When first sample returns empty, remaining unsampled hosts are screened as fallback.
+fallback_log="$workdir/fallback-probes.log"
+: >"$fallback_log"
+sni_fast_screen_pool() {
+  local h had_prev=0
+  [[ -s $fallback_log ]] && had_prev=1
+  for h in "$@"; do
+    printf '%s\n' "$h" >>"$fallback_log"
+  done
+  if ((had_prev)); then
+    printf '25 %s\n' "$1"
+  fi
+}
+mapfile -t fallback_out < <(_sni_screen_pool_sampled 10 "${_sni_pool_nl_merged[@]}")
+((${#fallback_out[@]} == 1)) || fail "sampled fallback did not recover on second batch"
+(($(wc -l <"$fallback_log") == ${#_sni_pool_nl_merged[@]})) || fail "sampled fallback did not cover all ${#_sni_pool_nl_merged[@]} hosts"
 
 echo 'All REALITY SNI tests passed.'

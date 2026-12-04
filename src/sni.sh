@@ -4,6 +4,8 @@ _sni_location_timeout=10
 _sni_probe_timeout=8
 _sni_head_timeout=8
 _sni_probe_concurrency=4
+_sni_local_sample_size=${_sni_local_sample_size:-10}
+_sni_global_sample_size=${_sni_global_sample_size:-4}
 _sni_globalping_timeout=8
 _sni_globalping_poll_timeout=5
 _sni_globalping_poll_retries=8
@@ -145,7 +147,8 @@ sni_region_for_country() {
     KR) printf 'kr\n' ;;
     GB | UK) printf 'gb\n' ;;
     DE) printf 'de\n' ;;
-    AT | BE | BG | CH | CY | CZ | DK | EE | ES | FI | FR | GR | HR | HU | IE | IS | IT | LI | LT | LU | LV | MT | NL | NO | PL | PT | RO | SE | SI | SK)
+    NL) printf 'nl\n' ;;
+    AT | BE | BG | CH | CY | CZ | DK | EE | ES | FI | FR | GR | HR | HU | IE | IS | IT | LI | LT | LU | LV | MT | NO | PL | PT | RO | SE | SI | SK)
         printf 'eu\n'
         ;;
     *) printf 'global\n' ;;
@@ -171,21 +174,87 @@ sni_location_region() {
     sni_region_for_country "$country" ''
 }
 
-# Regional pools. US city pools include the US national pool; DE includes EU.
-_sni_pool_us=(www.ufl.edu www.unr.edu www.washington.edu www.virginia.edu www.nd.edu)
-_sni_pool_us_san_jose=(historysanjose.org www.vta.org www.chabotcollege.edu www.gavilan.edu www.mpc.edu "${_sni_pool_us[@]}")
-_sni_pool_us_los_angeles=(lamag.org www.lmu.edu www.smc.edu www.pasadena.edu www.glendale.edu www.mtsac.edu "${_sni_pool_us[@]}")
-_sni_pool_ca=(www.uwo.ca www.uwindsor.ca www.cstj.qc.ca www.cegepst.qc.ca www.douglascollege.ca www.parl.ca)
-_sni_pool_jp=(www.titech.ac.jp www.nii.ac.jp www.ritsumei.ac.jp www.chuo-u.ac.jp www.tottori-u.ac.jp www.ehime-u.ac.jp)
-_sni_pool_hk=(www.hko.gov.hk www.hkapa.edu www.hkpl.gov.hk www.chuhai.edu.hk www.hkrit.org)
-_sni_pool_sg=(trinitycollege.edu.sg www.curtin.edu.sg www.sea.com www.stengg.com www.zoo.com.sg)
-_sni_pool_tw=(www.pccu.edu.tw www.ntcu.edu.tw www.twnic.tw www.kingbus.com.tw www.hlc.edu.tw www.cyc.edu.tw)
-_sni_pool_kr=(www.syu.ac.kr www.tvchosun.com www.obs.co.kr www.seoul.co.kr www.imbc.com)
-_sni_pool_gb=(www.strath.ac.uk www.reading.ac.uk www.bangor.ac.uk www.lse.ac.uk www.nottingham.ac.uk)
-_sni_pool_de=(www.fau.de www.hu-berlin.de www.uni-goettingen.de www.uni-stuttgart.de www.uni-ulm.de)
-_sni_pool_eu=(www.polimi.it www.univie.ac.at www.uio.no www.unibe.ch www.oru.se www.hkr.se)
+# Regional pools. US city pools include the US national pool; DE/NL/GB include EU.
+_sni_pool_us=(
+    www.ufl.edu www.unr.edu www.washington.edu www.virginia.edu www.nd.edu
+    www.bsu.edu www.northeastern.edu www.marshall.edu www.harvard.edu www.temple.edu
+    www.uncg.edu www.reed.edu www.slu.edu www.umt.edu www.wwu.edu
+    www.sc.edu www.ttu.edu www.bgsu.edu www.iastate.edu www.butler.edu
+)
+_sni_pool_us_san_jose=(
+    historysanjose.org www.vta.org www.chabotcollege.edu www.gavilan.edu www.mpc.edu
+    www.4cd.edu www.samuelmerritt.edu www.csueastbay.edu www.losmedanos.edu www.ucmerced.edu
+    www.santarosa.edu www.ndnu.edu www.solano.edu www.sjlibrary.org www.evc.edu
+    "${_sni_pool_us[@]}"
+)
+_sni_pool_us_los_angeles=(
+    lamag.org www.lmu.edu www.smc.edu www.pasadena.edu www.glendale.edu
+    www.mtsac.edu www.csulb.edu www.hmc.edu www.sandiego.edu www.msmu.edu
+    www.vvc.edu www.sciarc.edu www.hancockcollege.edu www.rcc.edu www.mvc.edu
+    "${_sni_pool_us[@]}"
+)
+_sni_pool_ca=(
+    www.uwo.ca www.uwindsor.ca www.cstj.qc.ca www.cegepst.qc.ca www.douglascollege.ca
+    www.parl.ca www.canadorecollege.ca www.torontomu.ca www.nic.bc.ca www.mohawkcollege.ca
+    www.fanshawec.ca www.cna.nl.ca www.smu.ca www.algonquincollege.com www.lakelandcollege.ca
+)
+_sni_pool_jp=(
+    www.titech.ac.jp www.nii.ac.jp www.ritsumei.ac.jp www.chuo-u.ac.jp www.tottori-u.ac.jp
+    www.ehime-u.ac.jp www.tufs.ac.jp www.kyutech.ac.jp www.chiba-u.ac.jp www.otaru-uc.ac.jp
+    www.ynu.ac.jp www.hosei.ac.jp www.u-ryukyu.ac.jp www.akita-u.ac.jp www.hirosaki-u.ac.jp
+    www.saitama-u.ac.jp www.aoyama.ac.jp www.oita-u.ac.jp www.kindai.ac.jp www.osaka-u.ac.jp
+)
+_sni_pool_hk=(
+    www.hko.gov.hk www.hkapa.edu www.hkpl.gov.hk www.chuhai.edu.hk www.hkrit.org
+    www.gov.hk www.info.gov.hk www.td.gov.hk www.ird.gov.hk www.immd.gov.hk
+    www.hkma.gov.hk www.hkex.com.hk www.hkjc.com www.hsu.edu.hk www.mtr.com.hk
+)
+_sni_pool_sg=(
+    trinitycollege.edu.sg www.curtin.edu.sg www.sea.com www.stengg.com www.zoo.com.sg
+    www.fairprice.com.sg www.lsbf.edu.sg www.lazada.sg www.rwsentosa.com www.safra.sg
+    www.turfclub.com.sg www.lia.org.sg www.sccci.org.sg www.sma.org.sg www.greateasternlife.com
+)
+_sni_pool_tw=(
+    www.pccu.edu.tw www.ntcu.edu.tw www.twnic.tw www.kingbus.com.tw www.hlc.edu.tw
+    www.cyc.edu.tw www.ntou.edu.tw www.nutn.edu.tw www.pu.edu.tw www.nuk.edu.tw
+    www.ntust.edu.tw www.ncu.edu.tw www.usc.edu.tw www.nqu.edu.tw www.nttu.edu.tw
+)
+_sni_pool_kr=(
+    www.syu.ac.kr www.tvchosun.com www.obs.co.kr www.seoul.co.kr www.imbc.com
+    www.sunmoon.ac.kr www.itworld.co.kr www.chosun.com www.khan.co.kr www.naver.com
+    www.ubc.co.kr www.donga.com www.kakao.com www.news1.kr www.krx.co.kr
+)
+_sni_pool_gb=(
+    www.strath.ac.uk www.reading.ac.uk www.bangor.ac.uk www.lse.ac.uk www.nottingham.ac.uk
+    www.hw.ac.uk www.plymouth.ac.uk www.leeds.ac.uk www.hud.ac.uk www.sunderland.ac.uk
+    www.chester.ac.uk www.birmingham.ac.uk www.cumbria.ac.uk www.derby.ac.uk www.brookes.ac.uk
+    www.uos.ac.uk www.bcu.ac.uk www.lincoln.ac.uk www.kcl.ac.uk www.hull.ac.uk
+)
+_sni_pool_de=(
+    www.fau.de www.hu-berlin.de www.uni-goettingen.de www.uni-stuttgart.de www.uni-ulm.de
+    www.uni-mainz.de www.uni-jena.de www.uni-passau.de www.uni-siegen.de www.uni-leipzig.de
+    www.fraunhofer.de www.uni-erfurt.de www.uni-rostock.de www.uni-greifswald.de www.uni-regensburg.de
+    www.uni-magdeburg.de www.tu-dortmund.de www.tu-braunschweig.de www.helmholtz.de www.uni-marburg.de
+)
+_sni_pool_nl=(
+    www.rijksoverheid.nl www.wur.nl www.arnhem.nl www.naturalis.nl www.centraalmuseum.nl
+    www.cbs.nl www.aeres.nl www.concertgebouw.nl www.uva.nl www.breda.nl
+    www.deltares.nl www.fontys.nl www.surf.nl www.maastrichtuniversity.nl www.hogeschoolrotterdam.nl
+    www.almere.nl www.deventer.nl www.ret.nl www.tilburg.nl www.utwente.nl
+)
+_sni_pool_eu=(
+    www.polimi.it www.univie.ac.at www.uio.no www.unibe.ch www.oru.se
+    www.hkr.se www.ulb.be www.sciencespo.fr www.cvut.cz www.ugent.be
+    www.u-bordeaux.fr www.chalmers.se www.kth.se www.polytechnique.edu www.univ-nantes.fr
+)
 _sni_pool_de_merged=("${_sni_pool_de[@]}" "${_sni_pool_eu[@]}")
-_sni_pool_global=(www.kit.edu www.unb.ca www.hit-u.ac.jp www.kau.se www.st-andrews.ac.uk)
+_sni_pool_nl_merged=("${_sni_pool_nl[@]}" "${_sni_pool_eu[@]}")
+_sni_pool_gb_merged=("${_sni_pool_gb[@]}" "${_sni_pool_eu[@]}")
+_sni_pool_global=(
+    www.kit.edu www.unb.ca www.hit-u.ac.jp www.kau.se www.st-andrews.ac.uk
+    www.bgu.ac.il www.haifa.ac.il www.utm.my www.iisc.ac.in www.pucp.edu.pe
+    www.tau.ac.il www.ipn.mx www.uow.edu.au www.rmit.edu.au www.curtin.edu.au
+)
 
 sni_pool_for_region() {
     local -a pool
@@ -199,8 +268,9 @@ sni_pool_for_region() {
     sg) pool=("${_sni_pool_sg[@]}") ;;
     tw) pool=("${_sni_pool_tw[@]}") ;;
     kr) pool=("${_sni_pool_kr[@]}") ;;
-    gb) pool=("${_sni_pool_gb[@]}") ;;
+    gb) pool=("${_sni_pool_gb_merged[@]}") ;;
     de) pool=("${_sni_pool_de_merged[@]}") ;;
+    nl) pool=("${_sni_pool_nl_merged[@]}") ;;
     eu) pool=("${_sni_pool_eu[@]}") ;;
     *) pool=("${_sni_pool_global[@]}") ;;
     esac
@@ -438,6 +508,62 @@ sni_fast_screen_pool() {
     rm -rf "$result_dir"
 }
 
+# Randomly sample up to `limit` unique items from a pool without external tools.
+# limit <= 0 or pool size <= limit returns all items in original order.
+sni_sample_pool() {
+    local limit=$1
+    shift
+    local -a pool=("$@")
+    local n=${#pool[@]} i j tmp
+    if ((n == 0)); then
+        return 0
+    fi
+    if ((limit <= 0 || n <= limit)); then
+        printf '%s\n' "${pool[@]}"
+        return 0
+    fi
+    for ((i = 0; i < limit; i++)); do
+        j=$((i + RANDOM % (n - i)))
+        tmp=${pool[i]}
+        pool[i]=${pool[j]}
+        pool[j]=$tmp
+        printf '%s\n' "${pool[i]}"
+    done
+}
+
+# Screen a random sample of `limit` candidates first; if none qualify and more
+# candidates remain, fall back to screening the remaining unsampled candidates.
+_sni_screen_pool_sampled() {
+    local limit=$1
+    shift
+    local -a candidates=("$@") shuffled=() first_batch=() rest_batch=() results=()
+    local n=${#candidates[@]} i j tmp
+    if ((n == 0)); then
+        return 0
+    fi
+    if ((limit <= 0 || n <= limit)); then
+        sni_fast_screen_pool "${candidates[@]}"
+        return 0
+    fi
+    shuffled=("${candidates[@]}")
+    for ((i = 0; i < limit; i++)); do
+        j=$((i + RANDOM % (n - i)))
+        tmp=${shuffled[i]}
+        shuffled[i]=${shuffled[j]}
+        shuffled[j]=$tmp
+    done
+    first_batch=("${shuffled[@]:0:limit}")
+    rest_batch=("${shuffled[@]:limit}")
+    mapfile -t results < <(sni_fast_screen_pool "${first_batch[@]}")
+    if ((${#results[@]} > 0)); then
+        printf '%s\n' "${results[@]}"
+        return 0
+    fi
+    if ((${#rest_batch[@]} > 0)); then
+        sni_fast_screen_pool "${rest_batch[@]}"
+    fi
+}
+
 # Non-interactive selection: local qualified lowest RTT -> global qualified
 # lowest RTT -> static merged pool random fallback.
 sni_select_auto() {
@@ -451,7 +577,7 @@ sni_select_auto() {
             printf '%s\n' "$host"
             return 0
         fi
-    done < <(sni_fast_screen_pool "${local_pool[@]}")
+    done < <(_sni_screen_pool_sampled "$_sni_local_sample_size" "${local_pool[@]}")
     if [[ $region != global ]]; then
         mapfile -t global_pool < <(sni_global_pool)
         while IFS=' ' read -r rtt host; do
@@ -459,7 +585,7 @@ sni_select_auto() {
                 printf '%s\n' "$host"
                 return 0
             fi
-        done < <(sni_fast_screen_pool "${global_pool[@]}")
+        done < <(_sni_screen_pool_sampled "$_sni_global_sample_size" "${global_pool[@]}")
     fi
     mapfile -t static_pool < <(sni_static_pool "$region")
     sni_pick_random "${static_pool[@]}"
@@ -487,7 +613,7 @@ sni_speedtest_rank_groups() {
         _sni_rank_domains+=("$host")
         _sni_rank_rtts+=("$rtt")
         _sni_rank_groups+=("$group")
-    done < <(sni_fast_screen_pool "${pool[@]}")
+    done < <(_sni_screen_pool_sampled "$_sni_local_sample_size" "${pool[@]}")
     if [[ $region != global ]]; then
         mapfile -t pool < <(sni_global_pool)
         while IFS=' ' read -r rtt host; do
@@ -495,7 +621,7 @@ sni_speedtest_rank_groups() {
             _sni_rank_domains+=("$host")
             _sni_rank_rtts+=("$rtt")
             _sni_rank_groups+=('global')
-        done < <(sni_fast_screen_pool "${pool[@]}")
+        done < <(_sni_screen_pool_sampled "$_sni_global_sample_size" "${pool[@]}")
     fi
 }
 
