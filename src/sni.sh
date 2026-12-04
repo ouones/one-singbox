@@ -647,6 +647,199 @@ sni_check_interactive() {
     done
 }
 
+# Interactive SNI selection shared by REALITY node creation and SNI changes.
+# The result is written to `sni_picked_domain`; return status 2 means the user
+# cancelled, and callers must not write any configuration in that case.
+sni_picked_domain=
+
+# Read a numbered choice, defaulting to 1 on Enter. Returns 2 for 0/q.
+_sni_interactive_read_number() {
+    local var=$1 max=$2
+    printf '请输入选项编号 [1-%s] (回车默认 1，0 返回上级):' "$max"
+    form_read -r "$var" || return 1
+    case ${!var} in
+    0 | q | Q) return 2 ;;
+    '') printf -v "$var" '%s' 1 ;;
+    esac
+    return 0
+}
+
+# Run the quad check and accept the domain, or offer a y/N force-use choice
+# when the check reports risks. Returns 2 when the user declines the risks.
+sni_interactive_accept() {
+    local domain=$1 answer=
+    if sni_quad_check "$domain"; then
+        sni_picked_domain=$domain
+        msg "\n已选择 SNI 域名: $(_green "$domain")"
+        return 0
+    fi
+    msg "\n该域名存在风险，建议重新选择 SNI 域名。"
+    printf '仍要强制使用该域名吗？[y/N] (默认 N 返回重新选择):'
+    form_read -r answer || return 1
+    case $answer in
+    y | Y)
+        sni_picked_domain=$domain
+        msg "\n已强制使用 SNI 域名: $(_green "$domain")"
+        return 0
+        ;;
+    esac
+    msg "\n已放弃该域名，请重新选择。"
+    return 2
+}
+
+sni_interactive_manual() {
+    local raw= domain=
+    while :; do
+        printf '请输入自定义 SNI 域名 (例如 example.com，0 返回上级):'
+        form_read -r raw || return 1
+        case $raw in
+        0 | q | Q)
+            msg "\n已返回 SNI 选择。"
+            return 2
+            ;;
+        esac
+        domain=$(sni_sanitize_domain "$raw")
+        sni_validate_domain "$domain" || continue
+        sni_interactive_accept "$domain"
+        return $?
+    done
+}
+
+sni_interactive_auto() {
+    local region= rtt= host= line= pick= read_status= default_domain= dup= existing=
+    local -a local_pool=() global_pool=() local_results=() global_results=()
+    local -a hosts=()
+    region=$(sni_location_region) || region=global
+    [[ $region ]] || region=global
+    mapfile -t local_pool < <(sni_pool_for_region "$region")
+    mapfile -t global_pool < <(sni_global_pool)
+    msg "\n正在进行 SNI 本地快筛，请稍候..."
+    mapfile -t local_results < <(sni_fast_screen_pool "${local_pool[@]}")
+    mapfile -t global_results < <(sni_fast_screen_pool "${global_pool[@]}")
+
+    msg "\n当前地区本土推荐（地区: $region）"
+    if ((${#local_results[@]})); then
+        for line in "${local_results[@]}"; do
+            IFS=' ' read -r rtt host <<<"$line"
+            [[ $host ]] || continue
+            hosts+=("$host")
+            msg "  ${#hosts[@]}) $host    ${rtt} ms"
+        done
+    else
+        msg "  （暂无通过快筛的候选）"
+    fi
+
+    msg "\n全球通用兜底池"
+    if ((${#global_results[@]})); then
+        for line in "${global_results[@]}"; do
+            IFS=' ' read -r rtt host <<<"$line"
+            [[ $host ]] || continue
+            dup=0
+            for existing in "${hosts[@]}"; do
+                if [[ $existing == "$host" ]]; then
+                    dup=1
+                    break
+                fi
+            done
+            ((dup)) && continue
+            hosts+=("$host")
+            msg "  ${#hosts[@]}) $host    ${rtt} ms"
+        done
+    else
+        msg "  （暂无通过快筛的候选）"
+    fi
+
+    if ((${#hosts[@]} == 0)); then
+        msg "\n本地快筛未找到可用域名（TLSv1.3、ALPN h2 或非 Cloudflare 校验全部失败）。"
+        msg "可以改用默认海外域名，或手动输入自定义域名。"
+        default_domain=${_sni_pool_global[0]}
+        while :; do
+            menu_select parent sni_fallback_choice "\n请选择回退方式:\n" \
+                "使用默认海外域名 $default_domain（含四重体检）" \
+                "手动输入自定义域名（含四重体检）"
+            pick=$?
+            [[ $pick == 2 ]] && return 2
+            [[ $pick == 0 ]] || return 1
+            case $REPLY in
+            1)
+                sni_interactive_accept "$default_domain"
+                pick=$?
+                [[ $pick == 2 ]] && continue
+                return "$pick"
+                ;;
+            2)
+                sni_interactive_manual
+                pick=$?
+                [[ $pick == 2 ]] && continue
+                return "$pick"
+                ;;
+            esac
+        done
+    fi
+
+    while :; do
+        _sni_interactive_read_number pick "${#hosts[@]}"
+        read_status=$?
+        [[ $read_status == 2 ]] && {
+            msg "\n已返回 SNI 选择。"
+            return 2
+        }
+        [[ $read_status == 0 ]] || return 1
+        if [[ $pick =~ ^[0-9]+$ ]] && ((pick >= 1 && pick <= ${#hosts[@]})); then
+            sni_interactive_accept "${hosts[pick - 1]}"
+            return $?
+        fi
+        warn "输入无效，请输入 1-${#hosts[@]} 中的编号。"
+    done
+}
+
+# Three-option interactive REALITY SNI picker. Sets `sni_picked_domain` on
+# success and returns 2 when cancelled (the caller must not write any config).
+sni_interactive_pick() {
+    local pick_status= previous_default=${is_default_arg-} had_default=
+    [[ ${is_default_arg+x} ]] && had_default=1
+    sni_picked_domain=
+    while :; do
+        is_default_arg='自动测速优选（推荐）'
+        menu_select parent sni_sni_choice "\n请选择 REALITY SNI 获取方式:\n" \
+            '自动测速优选（推荐）' \
+            '手动输入自定义域名（含四重体检）' \
+            '快速免测默认'
+        pick_status=$?
+        if [[ $had_default ]]; then
+            is_default_arg=$previous_default
+        else
+            unset is_default_arg
+        fi
+        if [[ $pick_status == 2 ]]; then
+            msg "\n已取消 SNI 选择，未改动任何配置。"
+            return 2
+        fi
+        [[ $pick_status == 0 ]] || return 1
+        case $REPLY in
+        1)
+            sni_interactive_auto
+            pick_status=$?
+            ;;
+        2)
+            sni_interactive_manual
+            pick_status=$?
+            ;;
+        3)
+            sni_picked_domain=${_sni_pool_global[0]}
+            msg "\n已选择默认海外域名: $(_green "$sni_picked_domain")（未测速、未体检）"
+            return 0
+            ;;
+        *)
+            pick_status=1
+            ;;
+        esac
+        [[ $pick_status == 2 ]] && continue
+        [[ $pick_status == 0 ]] && return 0
+        return 1
+    done
+}
+
 # Read-only `sb sni-check [domain]` entrypoint. Without a domain it ranks the
 # pools on a TTY and quad-checks #1 automatically when stdin is not a TTY.
 sni_check_cli() {

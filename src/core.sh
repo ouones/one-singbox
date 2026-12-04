@@ -1178,8 +1178,19 @@ change() {
                 # new serverName
                 is_new_servername=$3
                 [[ ! $is_reality ]] && { err "($is_config_file) 不支持更改 serverName."; return 1; }
-                [[ $is_auto ]] && is_new_servername=$(reality_sni_select)
-                [[ ! $is_new_servername ]] && ask string is_new_servername "请输入新的 SNI 域名 (TLS 握手域名):"
+                if [[ $is_auto ]]; then
+                    is_new_servername=$(reality_sni_select)
+                elif [[ ! $is_new_servername ]]; then
+                    sni_interactive_pick
+                    change_sub_status=$?
+                    if [[ $change_sub_status == 2 ]]; then
+                        [[ $change_choice_from_menu ]] || return 2
+                        is_change_id=
+                        continue
+                    fi
+                    [[ $change_sub_status == 0 ]] || return 1
+                    is_new_servername=$sni_picked_domain
+                fi
                 is_servername=$is_new_servername
                 add "$net"
                 ;;
@@ -1627,7 +1638,7 @@ select_node_protocol() {
 
 # add a config
 add() {
-    local caddy_shared_lock= protocol_choice_status ss_method_status is_protocol_from_menu=
+    local caddy_shared_lock= protocol_choice_status ss_method_status sni_pick_status= is_protocol_from_menu=
     is_custom_node_name=
     is_custom_node_note=
     [[ ! $1 && ! $is_change ]] && unset is_new_protocol
@@ -2041,6 +2052,17 @@ add() {
         else
             is_custom_node_note=
         fi
+    fi
+
+    if [[ $is_main_start && ! $is_change && ! $is_gen && ${is_new_protocol,,} == *reality* && ! $is_servername ]]; then
+        sni_interactive_pick
+        sni_pick_status=$?
+        if [[ $sni_pick_status == 2 ]]; then
+            msg "\n已取消添加节点。"
+            return 2
+        fi
+        [[ $sni_pick_status == 0 ]] || return 1
+        is_servername=$sni_picked_domain
     fi
 
     # create json
