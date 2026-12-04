@@ -207,59 +207,59 @@ export all_proxy=http://script-proxy.invalid
 
 case $TEST_SCENARIO in
 create-us-san-jose)
-  TEST_TLS_ALLOW_HOSTS='www.cdc.gov'
+  TEST_TLS_ALLOW_HOSTS='historysanjose.org'
   ;;
 create-us-los-angeles)
   TEST_TLS_ALLOW_HOSTS='lamag.org'
   ;;
 create-us-other-city)
-  TEST_TLS_ALLOW_HOSTS='www.stanford.edu'
+  TEST_TLS_ALLOW_HOSTS='www.ufl.edu'
   ;;
 create-us-no-city)
-  TEST_TLS_ALLOW_HOSTS='www.usps.com'
+  TEST_TLS_ALLOW_HOSTS='www.unr.edu'
   ;;
 create-us-bad-city)
-  TEST_TLS_ALLOW_HOSTS='www.nasa.gov'
+  TEST_TLS_ALLOW_HOSTS='www.washington.edu'
   ;;
 create-us-empty-city)
-  TEST_TLS_ALLOW_HOSTS='www.cdc.gov'
+  TEST_TLS_ALLOW_HOSTS='www.virginia.edu'
   ;;
 create-us-california)
-  TEST_TLS_ALLOW_HOSTS='www.usps.com'
+  TEST_TLS_ALLOW_HOSTS='www.nd.edu'
   ;;
 create-non-us-san-jose)
-  TEST_TLS_ALLOW_HOSTS='www.uva.nl'
+  TEST_TLS_ALLOW_HOSTS='www.kit.edu'
   ;;
 create-ca)
-  TEST_TLS_ALLOW_HOSTS='www.ubc.ca'
+  TEST_TLS_ALLOW_HOSTS='www.uwo.ca'
   ;;
 create-jp)
-  TEST_TLS_ALLOW_HOSTS='www.kyoto-u.ac.jp'
+  TEST_TLS_ALLOW_HOSTS='www.titech.ac.jp'
   ;;
 create-hk)
-  TEST_TLS_ALLOW_HOSTS='www.hku.hk'
+  TEST_TLS_ALLOW_HOSTS='www.hko.gov.hk'
   ;;
 create-sg)
-  TEST_TLS_ALLOW_HOSTS='www.nus.edu.sg'
+  TEST_TLS_ALLOW_HOSTS='trinitycollege.edu.sg'
   ;;
 create-tw)
-  TEST_TLS_ALLOW_HOSTS='www.sinica.edu.tw'
+  TEST_TLS_ALLOW_HOSTS='www.pccu.edu.tw'
   ;;
 create-kr)
-  TEST_TLS_ALLOW_HOSTS='www.kaist.ac.kr'
+  TEST_TLS_ALLOW_HOSTS='www.syu.ac.kr'
   ;;
 create-gb)
-  TEST_TLS_ALLOW_HOSTS='www.ox.ac.uk'
+  TEST_TLS_ALLOW_HOSTS='www.strath.ac.uk'
   ;;
 create-de)
-  TEST_TLS_ALLOW_HOSTS='www.uni-frankfurt.de www.polimi.it'
-  TEST_TLS_SLOW_HOSTS='www.uni-frankfurt.de'
+  TEST_TLS_ALLOW_HOSTS='www.fau.de www.polimi.it'
+  TEST_TLS_SLOW_HOSTS='www.fau.de'
   ;;
 create-eu)
   TEST_TLS_ALLOW_HOSTS='www.polimi.it'
   ;;
 create-unknown)
-  TEST_TLS_ALLOW_HOSTS='www.tesla.com'
+  TEST_TLS_ALLOW_HOSTS='www.kit.edu'
   ;;
 fallback-primary)
   TEST_PRIMARY_EXIT=8
@@ -268,75 +268,75 @@ fallback-primary)
   ;;
 fallback-invalid-json)
   TEST_LOCATION_FALLBACK=1
-  TEST_TLS_ALLOW_HOSTS='www.u-tokyo.ac.jp'
+  TEST_TLS_ALLOW_HOSTS='www.titech.ac.jp'
   ;;
 fallback-missing-country)
   TEST_LOCATION_FALLBACK=1
-  TEST_TLS_ALLOW_HOSTS='www.utoronto.ca'
+  TEST_TLS_ALLOW_HOSTS='www.uwo.ca'
   ;;
 fallback-bad-type)
   TEST_LOCATION_FALLBACK=1
-  TEST_TLS_ALLOW_HOSTS='www.u-tokyo.ac.jp'
+  TEST_TLS_ALLOW_HOSTS='www.titech.ac.jp'
   ;;
 fallback-array)
   TEST_LOCATION_FALLBACK=1
-  TEST_TLS_ALLOW_HOSTS='www.utoronto.ca'
+  TEST_TLS_ALLOW_HOSTS='www.uwo.ca'
   ;;
 fallback-timeout)
   TEST_TIMEOUT_URL='my.ippure.com'
   TEST_LOCATION_PRIMARY=0
   TEST_LOCATION_FALLBACK=1
-  TEST_TLS_ALLOW_HOSTS='www.kaist.ac.kr'
+  TEST_TLS_ALLOW_HOSTS='www.syu.ac.kr'
   ;;
 fallback-invalid-response)
   TEST_PRIMARY_EXIT=8
   TEST_LOCATION_FALLBACK=1
-  TEST_TLS_ALLOW_HOSTS='www.ibm.com'
+  TEST_TLS_ALLOW_HOSTS='www.kit.edu'
   ;;
 fallback-both-fail)
   TEST_PRIMARY_EXIT=8
   TEST_FALLBACK_EXIT=8
   TEST_LOCATION_FALLBACK=1
-  TEST_TLS_ALLOW_HOSTS='www.ebay.com'
+  TEST_TLS_ALLOW_HOSTS='www.kit.edu'
   ;;
 screen-fastest)
-  TEST_TLS_ALLOW_HOSTS='www.uni-frankfurt.de dff.film liebieghaus.de'
-  TEST_TLS_SLOW_HOSTS='www.uni-frankfurt.de dff.film'
+  TEST_TLS_ALLOW_HOSTS='www.fau.de www.hu-berlin.de www.uni-goettingen.de'
+  TEST_TLS_SLOW_HOSTS='www.fau.de www.hu-berlin.de'
   ;;
 local-priority)
-  TEST_TLS_ALLOW_HOSTS='www.uni-frankfurt.de www.amd.com'
-  TEST_TLS_SLOW_HOSTS='www.uni-frankfurt.de'
+  TEST_TLS_ALLOW_HOSTS='www.fau.de www.kit.edu'
+  TEST_TLS_SLOW_HOSTS='www.fau.de'
   ;;
 global-fallback)
-  TEST_TLS_ALLOW_HOSTS='www.ibm.com'
+  TEST_TLS_ALLOW_HOSTS='www.kit.edu'
   ;;
 screen-all-fail-first | screen-all-fail-last)
   TEST_TLS_ALLOW_HOSTS=
   ;;
 screen-tls12)
-  TEST_TLS12_HOSTS='www.uni-frankfurt.de'
-  TEST_TLS_ALLOW_HOSTS='dff.film'
+  TEST_TLS12_HOSTS='www.fau.de'
+  TEST_TLS_ALLOW_HOSTS='www.hu-berlin.de'
   ;;
 screen-no-alpn)
-  TEST_TLS_NO_ALPN_HOSTS='www.uni-frankfurt.de'
-  TEST_TLS_ALLOW_HOSTS='dff.film'
+  TEST_TLS_NO_ALPN_HOSTS='www.fau.de'
+  TEST_TLS_ALLOW_HOSTS='www.hu-berlin.de'
   ;;
 screen-cf-ray)
-  TEST_TLS_ALLOW_HOSTS='www.uni-frankfurt.de dff.film'
-  TEST_TLS_SLOW_HOSTS='dff.film'
-  TEST_EDGE_HEADER_HOSTS='www.uni-frankfurt.de'
+  TEST_TLS_ALLOW_HOSTS='www.fau.de www.hu-berlin.de'
+  TEST_TLS_SLOW_HOSTS='www.hu-berlin.de'
+  TEST_EDGE_HEADER_HOSTS='www.fau.de'
   TEST_EDGE_HEADER_LINES='cf-ray: fake-ray-id'
   ;;
 screen-cf-server)
-  TEST_TLS_ALLOW_HOSTS='www.uni-frankfurt.de dff.film'
-  TEST_TLS_SLOW_HOSTS='dff.film'
-  TEST_EDGE_HEADER_HOSTS='www.uni-frankfurt.de'
+  TEST_TLS_ALLOW_HOSTS='www.fau.de www.hu-berlin.de'
+  TEST_TLS_SLOW_HOSTS='www.hu-berlin.de'
+  TEST_EDGE_HEADER_HOSTS='www.fau.de'
   TEST_EDGE_HEADER_LINES='sErVeR: CLoUdFlArE'
   ;;
 screen-edge-*)
-  TEST_TLS_ALLOW_HOSTS='www.uni-frankfurt.de dff.film'
-  TEST_TLS_SLOW_HOSTS='dff.film'
-  TEST_EDGE_HEADER_HOSTS='www.uni-frankfurt.de'
+  TEST_TLS_ALLOW_HOSTS='www.fau.de www.hu-berlin.de'
+  TEST_TLS_SLOW_HOSTS='www.hu-berlin.de'
+  TEST_EDGE_HEADER_HOSTS='www.fau.de'
   case $TEST_SCENARIO in
   screen-edge-cloudflare) TEST_EDGE_HEADER_LINES='cf-ray: fake-ray-id' ;;
   screen-edge-cloudfront) TEST_EDGE_HEADER_LINES='x-amz-cf-id: fake-id' ;;
@@ -353,9 +353,9 @@ screen-edge-*)
   esac
   ;;
 screen-origin-*)
-  TEST_TLS_ALLOW_HOSTS='www.uni-frankfurt.de dff.film'
-  TEST_TLS_SLOW_HOSTS='dff.film'
-  TEST_EDGE_HEADER_HOSTS='www.uni-frankfurt.de'
+  TEST_TLS_ALLOW_HOSTS='www.fau.de www.hu-berlin.de'
+  TEST_TLS_SLOW_HOSTS='www.hu-berlin.de'
+  TEST_EDGE_HEADER_HOSTS='www.fau.de'
   case $TEST_SCENARIO in
   screen-origin-varnish) TEST_EDGE_HEADER_LINES='Server: Varnish\nVia: 1.1 varnish\nX-Cache: HIT' ;;
   screen-origin-apache) TEST_EDGE_HEADER_LINES='Server: Apache/2.4.58' ;;
@@ -364,12 +364,12 @@ screen-origin-*)
   esac
   ;;
 screen-head-fail)
-  TEST_TLS_ALLOW_HOSTS='www.uni-frankfurt.de dff.film'
-  TEST_TLS_SLOW_HOSTS='dff.film'
-  TEST_HEAD_FAIL_HOSTS='www.uni-frankfurt.de'
+  TEST_TLS_ALLOW_HOSTS='www.fau.de www.hu-berlin.de'
+  TEST_TLS_SLOW_HOSTS='www.hu-berlin.de'
+  TEST_HEAD_FAIL_HOSTS='www.fau.de'
   ;;
 screen-concurrency)
-  TEST_TLS_ALLOW_HOSTS='www.sccoe.org historysanjose.org www.rosicrucianpark.org www.cdc.gov www.stanford.edu www.usps.com www.nasa.gov www.noaa.gov'
+  TEST_TLS_ALLOW_HOSTS='historysanjose.org www.vta.org www.chabotcollege.edu www.gavilan.edu www.mpc.edu www.ufl.edu www.unr.edu www.washington.edu www.virginia.edu www.nd.edu'
   TEST_TLS_DELAY_MS=60
   ;;
 screen-shuf-broken)
@@ -385,19 +385,19 @@ create-manual | change-manual | change-other | non-reality | read-only)
   TEST_PROBES=0
   ;;
 create-rh2)
-  TEST_TLS_ALLOW_HOSTS='www.nus.edu.sg'
+  TEST_TLS_ALLOW_HOSTS='trinitycollege.edu.sg'
   ;;
 create-rh2-us)
-  TEST_TLS_ALLOW_HOSTS='www.nasa.gov'
+  TEST_TLS_ALLOW_HOSTS='historysanjose.org'
   ;;
 gen)
-  TEST_TLS_ALLOW_HOSTS='www.hku.hk'
+  TEST_TLS_ALLOW_HOSTS='www.hko.gov.hk'
   ;;
 gen-us-san-jose)
   TEST_TLS_ALLOW_HOSTS='historysanjose.org'
   ;;
 change-auto)
-  TEST_TLS_ALLOW_HOSTS='dff.film'
+  TEST_TLS_ALLOW_HOSTS='www.fau.de'
   ;;
 change-auto-us-los-angeles)
   TEST_TLS_ALLOW_HOSTS='lamag.org'
@@ -609,72 +609,114 @@ expect_case() {
 }
 
 for core_file in "$repo_root/src/core.sh"; do
-  expect_case "$core_file" create-us-san-jose '{"countryCode":"US","city":"San Jose"}' '' www.cdc.gov
+  expect_case "$core_file" create-us-san-jose '{"countryCode":"US","city":"San Jose"}' '' historysanjose.org
   expect_case "$core_file" create-us-los-angeles '{"countryCode":"US","city":"Los Angeles"}' '' lamag.org
-  expect_case "$core_file" create-us-other-city '{"countryCode":"US","city":"San Diego"}' '' www.stanford.edu
-  expect_case "$core_file" create-us-no-city '{"countryCode":"US"}' '' www.usps.com
-  expect_case "$core_file" create-us-empty-city '{"countryCode":"US","city":""}' '' www.cdc.gov
-  expect_case "$core_file" create-us-california '{"countryCode":"US","city":"California","regionCode":"CA"}' '' www.usps.com
-  expect_case "$core_file" create-non-us-san-jose '{"countryCode":"NL","city":"San Jose"}' '' www.uva.nl
-  expect_case "$core_file" create-us-bad-city '{"countryCode":"US","city":7}' '' www.nasa.gov
-  expect_case "$core_file" create-ca '{"countryCode":"CA"}' '' www.ubc.ca
-  expect_case "$core_file" create-jp '{"countryCode":"JP"}' '' www.kyoto-u.ac.jp
-  expect_case "$core_file" create-hk '{"countryCode":"HK"}' '' www.hku.hk
-  expect_case "$core_file" create-sg '{"countryCode":"SG"}' '' www.nus.edu.sg
-  expect_case "$core_file" create-tw '{"countryCode":"TW"}' '' www.sinica.edu.tw
-  expect_case "$core_file" create-kr '{"countryCode":"KR"}' '' www.kaist.ac.kr
-  expect_case "$core_file" create-gb '{"countryCode":"GB"}' '' www.ox.ac.uk
+  expect_case "$core_file" create-us-other-city '{"countryCode":"US","city":"San Diego"}' '' www.ufl.edu
+  expect_case "$core_file" create-us-no-city '{"countryCode":"US"}' '' www.unr.edu
+  expect_case "$core_file" create-us-empty-city '{"countryCode":"US","city":""}' '' www.virginia.edu
+  expect_case "$core_file" create-us-california '{"countryCode":"US","city":"California","regionCode":"CA"}' '' www.nd.edu
+  expect_case "$core_file" create-non-us-san-jose '{"countryCode":"NL","city":"San Jose"}' '' www.kit.edu
+  expect_case "$core_file" create-us-bad-city '{"countryCode":"US","city":7}' '' www.washington.edu
+  expect_case "$core_file" create-ca '{"countryCode":"CA"}' '' www.uwo.ca
+  expect_case "$core_file" create-jp '{"countryCode":"JP"}' '' www.titech.ac.jp
+  expect_case "$core_file" create-hk '{"countryCode":"HK"}' '' www.hko.gov.hk
+  expect_case "$core_file" create-sg '{"countryCode":"SG"}' '' trinitycollege.edu.sg
+  expect_case "$core_file" create-tw '{"countryCode":"TW"}' '' www.pccu.edu.tw
+  expect_case "$core_file" create-kr '{"countryCode":"KR"}' '' www.syu.ac.kr
+  expect_case "$core_file" create-gb '{"countryCode":"GB"}' '' www.strath.ac.uk
   expect_case "$core_file" create-de '{"countryCode":"DE"}' '' www.polimi.it
   expect_case "$core_file" create-eu '{"countryCode":"IT"}' '' www.polimi.it
-  expect_case "$core_file" create-unknown '{"countryCode":"BR"}' '' www.tesla.com
+  expect_case "$core_file" create-unknown '{"countryCode":"BR"}' '' www.kit.edu
   expect_case "$core_file" fallback-primary '' 'SG' trinitycollege.edu.sg
-  expect_case "$core_file" fallback-invalid-json '{"countryCode":' 'JP' www.u-tokyo.ac.jp
-  expect_case "$core_file" fallback-missing-country '{"city":"Frankfurt"}' 'CA' www.utoronto.ca
-  expect_case "$core_file" fallback-bad-type '{"countryCode":7}' 'JP' www.u-tokyo.ac.jp
-  expect_case "$core_file" fallback-array '[{"countryCode":"DE"}]' 'CA' www.utoronto.ca
-  expect_case "$core_file" fallback-timeout '' 'KR' www.kaist.ac.kr
-  expect_case "$core_file" fallback-invalid-response '' 'not-a-country' www.ibm.com
-  expect_case "$core_file" fallback-both-fail '' '' www.ebay.com
-  expect_case "$core_file" screen-fastest '{"countryCode":"DE"}' '' liebieghaus.de
-  expect_case "$core_file" local-priority '{"countryCode":"DE"}' '' www.uni-frankfurt.de
-  expect_case "$core_file" global-fallback '{"countryCode":"CA"}' '' www.ibm.com
-  expect_case "$core_file" screen-all-fail-first '{"countryCode":"DE"}' '' www.uni-frankfurt.de first
-  expect_case "$core_file" screen-all-fail-last '{"countryCode":"DE"}' '' www.amazon.com last
-  expect_case "$core_file" screen-shuf-broken '{"countryCode":"DE"}' '' www.uni-frankfurt.de first
-  expect_case "$core_file" screen-tls12 '{"countryCode":"DE"}' '' dff.film
-  expect_case "$core_file" screen-no-alpn '{"countryCode":"DE"}' '' dff.film
-  expect_case "$core_file" screen-cf-ray '{"countryCode":"DE"}' '' dff.film
-  expect_case "$core_file" screen-cf-server '{"countryCode":"DE"}' '' dff.film
-  expect_case "$core_file" screen-edge-cloudflare '{"countryCode":"DE"}' '' dff.film
-  expect_case "$core_file" screen-edge-cloudfront '{"countryCode":"DE"}' '' dff.film
-  expect_case "$core_file" screen-edge-aws '{"countryCode":"DE"}' '' dff.film
-  expect_case "$core_file" screen-edge-fastly '{"countryCode":"DE"}' '' dff.film
-  expect_case "$core_file" screen-edge-akamai '{"countryCode":"DE"}' '' dff.film
-  expect_case "$core_file" screen-edge-azure '{"countryCode":"DE"}' '' dff.film
-  expect_case "$core_file" screen-edge-google '{"countryCode":"DE"}' '' dff.film
-  expect_case "$core_file" screen-edge-sucuri '{"countryCode":"DE"}' '' dff.film
-  expect_case "$core_file" screen-edge-imperva '{"countryCode":"DE"}' '' dff.film
-  expect_case "$core_file" screen-edge-netlify '{"countryCode":"DE"}' '' dff.film
-  expect_case "$core_file" screen-edge-vercel '{"countryCode":"DE"}' '' dff.film
-  expect_case "$core_file" screen-edge-bunny '{"countryCode":"DE"}' '' dff.film
-  expect_case "$core_file" screen-origin-varnish '{"countryCode":"DE"}' '' www.uni-frankfurt.de
-  expect_case "$core_file" screen-origin-apache '{"countryCode":"DE"}' '' www.uni-frankfurt.de
-  expect_case "$core_file" screen-origin-litespeed '{"countryCode":"DE"}' '' www.uni-frankfurt.de
-  expect_case "$core_file" screen-origin-cache-miss '{"countryCode":"DE"}' '' www.uni-frankfurt.de
-  expect_case "$core_file" screen-head-fail '{"countryCode":"DE"}' '' dff.film
+  expect_case "$core_file" fallback-invalid-json '{"countryCode":' 'JP' www.titech.ac.jp
+  expect_case "$core_file" fallback-missing-country '{"city":"Frankfurt"}' 'CA' www.uwo.ca
+  expect_case "$core_file" fallback-bad-type '{"countryCode":7}' 'JP' www.titech.ac.jp
+  expect_case "$core_file" fallback-array '[{"countryCode":"DE"}]' 'CA' www.uwo.ca
+  expect_case "$core_file" fallback-timeout '' 'KR' www.syu.ac.kr
+  expect_case "$core_file" fallback-invalid-response '' 'not-a-country' www.kit.edu
+  expect_case "$core_file" fallback-both-fail '' '' www.kit.edu
+  expect_case "$core_file" screen-fastest '{"countryCode":"DE"}' '' www.uni-goettingen.de
+  expect_case "$core_file" local-priority '{"countryCode":"DE"}' '' www.fau.de
+  expect_case "$core_file" global-fallback '{"countryCode":"CA"}' '' www.kit.edu
+  expect_case "$core_file" screen-all-fail-first '{"countryCode":"DE"}' '' www.fau.de first
+  expect_case "$core_file" screen-all-fail-last '{"countryCode":"DE"}' '' www.st-andrews.ac.uk last
+  expect_case "$core_file" screen-shuf-broken '{"countryCode":"DE"}' '' www.fau.de first
+  expect_case "$core_file" screen-tls12 '{"countryCode":"DE"}' '' www.hu-berlin.de
+  expect_case "$core_file" screen-no-alpn '{"countryCode":"DE"}' '' www.hu-berlin.de
+  expect_case "$core_file" screen-cf-ray '{"countryCode":"DE"}' '' www.hu-berlin.de
+  expect_case "$core_file" screen-cf-server '{"countryCode":"DE"}' '' www.hu-berlin.de
+  expect_case "$core_file" screen-edge-cloudflare '{"countryCode":"DE"}' '' www.hu-berlin.de
+  expect_case "$core_file" screen-edge-cloudfront '{"countryCode":"DE"}' '' www.hu-berlin.de
+  expect_case "$core_file" screen-edge-aws '{"countryCode":"DE"}' '' www.hu-berlin.de
+  expect_case "$core_file" screen-edge-fastly '{"countryCode":"DE"}' '' www.hu-berlin.de
+  expect_case "$core_file" screen-edge-akamai '{"countryCode":"DE"}' '' www.hu-berlin.de
+  expect_case "$core_file" screen-edge-azure '{"countryCode":"DE"}' '' www.hu-berlin.de
+  expect_case "$core_file" screen-edge-google '{"countryCode":"DE"}' '' www.hu-berlin.de
+  expect_case "$core_file" screen-edge-sucuri '{"countryCode":"DE"}' '' www.hu-berlin.de
+  expect_case "$core_file" screen-edge-imperva '{"countryCode":"DE"}' '' www.hu-berlin.de
+  expect_case "$core_file" screen-edge-netlify '{"countryCode":"DE"}' '' www.hu-berlin.de
+  expect_case "$core_file" screen-edge-vercel '{"countryCode":"DE"}' '' www.hu-berlin.de
+  expect_case "$core_file" screen-edge-bunny '{"countryCode":"DE"}' '' www.hu-berlin.de
+  expect_case "$core_file" screen-origin-varnish '{"countryCode":"DE"}' '' www.fau.de
+  expect_case "$core_file" screen-origin-apache '{"countryCode":"DE"}' '' www.fau.de
+  expect_case "$core_file" screen-origin-litespeed '{"countryCode":"DE"}' '' www.fau.de
+  expect_case "$core_file" screen-origin-cache-miss '{"countryCode":"DE"}' '' www.fau.de
+  expect_case "$core_file" screen-head-fail '{"countryCode":"DE"}' '' www.hu-berlin.de
   expect_case "$core_file" screen-concurrency '{"countryCode":"US","city":"San Jose"}' '' any
-  expect_case "$core_file" offline-all '' '' www.amd.com first
+  expect_case "$core_file" offline-all '' '' www.kit.edu first
   expect_case "$core_file" create-manual '{"countryCode":"DE"}' '' www.cloudflare.com
-  expect_case "$core_file" create-rh2 '{"countryCode":"SG"}' '' www.nus.edu.sg
-  expect_case "$core_file" create-rh2-us '{"countryCode":"US","city":"San Jose"}' '' www.nasa.gov
-  expect_case "$core_file" gen '{"countryCode":"HK"}' '' www.hku.hk
+  expect_case "$core_file" create-rh2 '{"countryCode":"SG"}' '' trinitycollege.edu.sg
+  expect_case "$core_file" create-rh2-us '{"countryCode":"US","city":"San Jose"}' '' historysanjose.org
+  expect_case "$core_file" gen '{"countryCode":"HK"}' '' www.hko.gov.hk
   expect_case "$core_file" gen-us-san-jose '{"countryCode":"US","city":"San Jose"}' '' historysanjose.org
-  expect_case "$core_file" change-auto '{"countryCode":"DE"}' '' dff.film
+  expect_case "$core_file" change-auto '{"countryCode":"DE"}' '' www.fau.de
   expect_case "$core_file" change-auto-us-los-angeles '{"countryCode":"US","city":"Los Angeles"}' '' lamag.org
   expect_case "$core_file" change-manual '{"countryCode":"DE"}' '' manual.example.com
   expect_case "$core_file" change-other '{"countryCode":"DE"}' '' old.example.com
   expect_case "$core_file" non-reality '{"countryCode":"DE"}' '' ''
   expect_case "$core_file" read-only '{"countryCode":"DE"}' '' old.example.com
+done
+
+# --- Static SNI candidate pool regression checks (Issue #145) ---
+# shellcheck source=/dev/null
+source "$repo_root/src/sni.sh"
+
+removed_static_domains=(
+  www.amazon.com www.ibm.com www.tesla.com www.amd.com
+  www.noaa.gov www.stanford.edu www.rosicrucianpark.org
+  www.ubc.ca www.mcgill.ca www.u-tokyo.ac.jp www.cuhk.edu.hk
+  www.imperial.ac.uk www.ox.ac.uk www.ucl.ac.uk
+  www.ntu.edu.sg www.nycu.edu.tw www.upf.edu www.kuleuven.be
+)
+static_pool_names=(
+  _sni_pool_us _sni_pool_us_san_jose _sni_pool_us_los_angeles
+  _sni_pool_ca _sni_pool_jp _sni_pool_hk _sni_pool_sg _sni_pool_tw
+  _sni_pool_kr _sni_pool_gb _sni_pool_de _sni_pool_eu
+  _sni_pool_de_merged _sni_pool_global
+)
+for pool_name in "${static_pool_names[@]}"; do
+  eval "pool=(\"\${${pool_name}[@]}\")"
+  ((${#pool[@]} >= 4)) || fail "$pool_name has fewer than 4 candidates"
+  mapfile -t deduped < <(sni_dedup_pool "${pool[@]}")
+  ((${#deduped[@]} == ${#pool[@]})) || fail "$pool_name contains duplicate candidates"
+  for removed in "${removed_static_domains[@]}"; do
+    [[ " ${pool[*]} " != *" $removed "* ]] || fail "$pool_name still contains removed domain $removed"
+  done
+done
+((${#_sni_pool_global[@]} >= 5)) || fail 'global pool has fewer than 5 candidates'
+((${#_sni_pool_us[@]} >= 5)) || fail 'US pool has fewer than 5 candidates'
+[[ ${_sni_pool_global[0]} == www.kit.edu ]] || fail "unexpected global default domain: ${_sni_pool_global[0]}"
+
+for region in us us-san-jose us-los-angeles ca jp hk sg tw kr gb de eu global; do
+  mapfile -t region_pool < <(sni_pool_for_region "$region")
+  ((${#region_pool[@]} >= 4)) || fail "$region pool has fewer than 4 candidates"
+  mapfile -t static_pool < <(sni_static_pool "$region")
+  ((${#static_pool[@]} >= ${#region_pool[@]})) || fail "$region static pool lost local candidates"
+  for index in "${!region_pool[@]}"; do
+    [[ ${static_pool[index]} == "${region_pool[index]}" ]] || fail "$region static pool does not preserve local pool order"
+  done
+  mapfile -t deduped < <(sni_dedup_pool "${static_pool[@]}")
+  ((${#deduped[@]} == ${#static_pool[@]})) || fail "$region static pool contains duplicates"
 done
 
 echo 'All REALITY SNI tests passed.'

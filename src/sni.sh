@@ -172,20 +172,20 @@ sni_location_region() {
 }
 
 # Regional pools. US city pools include the US national pool; DE includes EU.
-_sni_pool_us=(www.cdc.gov www.stanford.edu www.usps.com www.nasa.gov www.noaa.gov)
-_sni_pool_us_san_jose=(www.sccoe.org historysanjose.org www.rosicrucianpark.org "${_sni_pool_us[@]}")
-_sni_pool_us_los_angeles=(lamag.org "${_sni_pool_us[@]}")
-_sni_pool_ca=(www.utoronto.ca www.ubc.ca www.mcgill.ca www.uwaterloo.ca www.queensu.ca)
-_sni_pool_jp=(www.u-tokyo.ac.jp www.kyoto-u.ac.jp www.osaka-u.ac.jp www.tohoku.ac.jp www.nagoya-u.ac.jp)
-_sni_pool_hk=(www.hkapa.edu www.hsu.edu.hk www.hko.gov.hk www.archsd.gov.hk www.hku.hk www.cuhk.edu.hk www.polyu.edu.hk www.cityu.edu.hk)
-_sni_pool_sg=(trinitycollege.edu.sg www.nus.edu.sg www.ntu.edu.sg www.smu.edu.sg www.sutd.edu.sg)
-_sni_pool_tw=(www.ntu.edu.tw www.nthu.edu.tw www.nycu.edu.tw www.sinica.edu.tw www.ncku.edu.tw)
-_sni_pool_kr=(www.snu.ac.kr www.kaist.ac.kr www.yonsei.ac.kr www.korea.ac.kr www.postech.ac.kr)
-_sni_pool_gb=(www.ox.ac.uk www.cam.ac.uk www.imperial.ac.uk www.ucl.ac.uk www.ed.ac.uk)
-_sni_pool_de=(www.uni-frankfurt.de www.staedelmuseum.de liebieghaus.de www.schirn.de dff.film)
-_sni_pool_eu=(www.uva.nl www.kuleuven.be www.polimi.it www.upf.edu www.ethz.ch www.univie.ac.at www.helsinki.fi www.ku.dk www.uio.no www.uw.edu.pl)
+_sni_pool_us=(www.ufl.edu www.unr.edu www.washington.edu www.virginia.edu www.nd.edu)
+_sni_pool_us_san_jose=(historysanjose.org www.vta.org www.chabotcollege.edu www.gavilan.edu www.mpc.edu "${_sni_pool_us[@]}")
+_sni_pool_us_los_angeles=(lamag.org www.lmu.edu www.smc.edu www.pasadena.edu www.glendale.edu www.mtsac.edu "${_sni_pool_us[@]}")
+_sni_pool_ca=(www.uwo.ca www.uwindsor.ca www.cstj.qc.ca www.cegepst.qc.ca www.douglascollege.ca www.parl.ca)
+_sni_pool_jp=(www.titech.ac.jp www.nii.ac.jp www.ritsumei.ac.jp www.chuo-u.ac.jp www.tottori-u.ac.jp www.ehime-u.ac.jp)
+_sni_pool_hk=(www.hko.gov.hk www.hkapa.edu www.hkpl.gov.hk www.chuhai.edu.hk www.hkrit.org)
+_sni_pool_sg=(trinitycollege.edu.sg www.curtin.edu.sg www.sea.com www.stengg.com www.zoo.com.sg)
+_sni_pool_tw=(www.pccu.edu.tw www.ntcu.edu.tw www.twnic.tw www.kingbus.com.tw www.hlc.edu.tw www.cyc.edu.tw)
+_sni_pool_kr=(www.syu.ac.kr www.tvchosun.com www.obs.co.kr www.seoul.co.kr www.imbc.com)
+_sni_pool_gb=(www.strath.ac.uk www.reading.ac.uk www.bangor.ac.uk www.lse.ac.uk www.nottingham.ac.uk)
+_sni_pool_de=(www.fau.de www.hu-berlin.de www.uni-goettingen.de www.uni-stuttgart.de www.uni-ulm.de)
+_sni_pool_eu=(www.polimi.it www.univie.ac.at www.uio.no www.unibe.ch www.oru.se www.hkr.se)
 _sni_pool_de_merged=("${_sni_pool_de[@]}" "${_sni_pool_eu[@]}")
-_sni_pool_global=(www.amd.com www.ibm.com www.ebay.com www.tesla.com www.amazon.com)
+_sni_pool_global=(www.kit.edu www.unb.ca www.hit-u.ac.jp www.kau.se www.st-andrews.ac.uk)
 
 sni_pool_for_region() {
     local -a pool
