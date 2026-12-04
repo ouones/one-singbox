@@ -7,27 +7,63 @@ cleanup() { rm -rf "$workdir"; }
 trap cleanup EXIT
 
 fake_bin="$workdir/bin"
-no_shuf_bin="$workdir/no-shuf-bin"
-mkdir -p "$fake_bin" "$no_shuf_bin"
+mkdir -p "$fake_bin"
 
 cat >"$fake_bin/wget" <<'FAKE_WGET'
 #!/usr/bin/env bash
+if [[ " $* " == *' --help '* ]]; then
+  printf 'GNU Wget 1.21.3\n  --max-redirect=NUMBER   maximum number of redirects\n'
+  exit 0
+fi
 printf '%s\n' "$*" >>"$FAKE_WGET_LOG"
 printf 'http_proxy=%s https_proxy=%s HTTP_PROXY=%s HTTPS_PROXY=%s ALL_PROXY=%s all_proxy=%s\n' \
   "${http_proxy:-}" "${https_proxy:-}" "${HTTP_PROXY:-}" "${HTTPS_PROXY:-}" "${ALL_PROXY:-}" "${all_proxy:-}" >>"$FAKE_WGET_ENV_LOG"
-[[ ${FAKE_WGET_EXIT:-0} == 0 ]] || exit "$FAKE_WGET_EXIT"
-[[ ${FAKE_WGET_SLEEP:-0} == 0 ]] || /usr/bin/sleep "$FAKE_WGET_SLEEP"
-cat "$FAKE_WGET_RESPONSE"
+url=
+for arg in "$@"; do
+  [[ $arg == http* ]] && url=$arg
+done
+case $url in
+*my.ippure.com/v1/info*)
+  printf '%s' "${TEST_PRIMARY_RESPONSE:-}"
+  exit "${TEST_PRIMARY_EXIT:-0}"
+  ;;
+*ipinfo.io/country*)
+  printf '%s' "${TEST_FALLBACK_RESPONSE:-}"
+  exit "${TEST_FALLBACK_EXIT:-0}"
+  ;;
+*)
+  host=${url#https://}
+  host=${host%%/*}
+  if [[ " ${TEST_HEAD_FAIL_HOSTS:-} " == *" $host "* ]]; then
+    exit 4
+  fi
+  printf '  HTTP/1.1 200 OK\r\n' >&2
+  if [[ " ${TEST_CF_RAY_HOSTS:-} " == *" $host "* ]]; then
+    printf '  cf-ray: fake-ray-id\r\n' >&2
+  elif [[ " ${TEST_CF_SERVER_HOSTS:-} " == *" $host "* ]]; then
+    printf '  sErVeR: CLoUdFlArE\r\n' >&2
+  else
+    printf '  Server: nginx\r\n' >&2
+  fi
+  exit 0
+  ;;
+esac
 FAKE_WGET
 
 cat >"$fake_bin/timeout" <<'FAKE_TIMEOUT'
 #!/usr/bin/env bash
-printf '%s\n' "$1" >>"$TIMEOUT_LOG"
-exec /usr/bin/timeout "$@"
+seconds=$1
+shift
+printf '%s\n' "$seconds" >>"$TIMEOUT_LOG"
+if [[ ${TEST_TIMEOUT_URL:-} && $* == *"$TEST_TIMEOUT_URL"* ]]; then
+  exit 124
+fi
+exec /usr/bin/timeout "$seconds" "$@"
 FAKE_TIMEOUT
 
 cat >"$fake_bin/shuf" <<'FAKE_SHUF'
 #!/usr/bin/env bash
+[[ ${TEST_SHUF_BROKEN:-0} == 1 ]] && exit 127
 range=
 while (($#)); do
   case $1 in
@@ -44,6 +80,49 @@ else
   printf '%s\n' "$first"
 fi
 FAKE_SHUF
+
+cat >"$fake_bin/openssl" <<'FAKE_OPENSSL'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$FAKE_OPENSSL_LOG"
+printf 'http_proxy=%s https_proxy=%s HTTP_PROXY=%s HTTPS_PROXY=%s ALL_PROXY=%s all_proxy=%s\n' \
+  "${http_proxy:-}" "${https_proxy:-}" "${HTTP_PROXY:-}" "${HTTPS_PROXY:-}" "${ALL_PROXY:-}" "${all_proxy:-}" >>"$FAKE_OPENSSL_ENV_LOG"
+host=
+while (($#)); do
+  case $1 in
+    -connect) host=${2%:*}; shift 2 ;;
+    *) shift ;;
+  esac
+done
+delay_ms=${TEST_TLS_DELAY_MS:-3}
+if [[ " ${TEST_TLS_SLOW_HOSTS:-} " == *" $host "* ]]; then
+  delay_ms=${TEST_TLS_SLOW_DELAY_MS:-40}
+fi
+printf '%s start %s\n' "$(date +%s%N)" "$host" >>"$FAKE_OPENSSL_TIMING_LOG"
+/usr/bin/sleep "$((delay_ms / 1000)).$(printf '%03d' $((delay_ms % 1000)))"
+log_end() { printf '%s end %s\n' "$(date +%s%N)" "$host" >>"$FAKE_OPENSSL_TIMING_LOG"; }
+if [[ " ${TEST_TLS_FAIL_HOSTS:-} " == *" $host "* ]]; then
+  printf 'connect: Connection refused\n' >&2
+  log_end
+  exit 1
+fi
+if [[ " ${TEST_TLS12_HOSTS:-} " == *" $host "* ]]; then
+  printf 'Protocol  : TLSv1.2\nALPN protocol: h2\n'
+  log_end
+  exit 0
+fi
+if [[ " ${TEST_TLS_NO_ALPN_HOSTS:-} " == *" $host "* ]]; then
+  printf 'Protocol  : TLSv1.3\n'
+  log_end
+  exit 0
+fi
+if [[ " ${TEST_TLS_ALLOW_HOSTS:-} " != *" $host "* ]]; then
+  printf 'connect: Connection refused\n' >&2
+  log_end
+  exit 1
+fi
+printf 'Protocol  : TLSv1.3\nALPN protocol: h2\n'
+log_end
+FAKE_OPENSSL
 
 cat >"$fake_bin/sing-box" <<'FAKE_CORE'
 #!/usr/bin/env bash
@@ -71,10 +150,6 @@ exit 0
 FAKE_SLEEP
 
 chmod +x "$fake_bin"/*
-ln -s "$(command -v apt-get)" "$no_shuf_bin/apt-get"
-ln -s "$(command -v awk)" "$no_shuf_bin/awk"
-ln -s "$(command -v dirname)" "$no_shuf_bin/dirname"
-ln -s "$fake_bin/systemctl" "$no_shuf_bin/systemctl"
 
 fail() {
   echo "FAIL: $1" >&2
@@ -82,24 +157,42 @@ fail() {
 }
 
 run_case() {
-  local core_file=$1 scenario=$2 response=$3 expected=$4 choice=${5:-first}
-  CORE_FILE="$core_file" TEST_SCENARIO="$scenario" TEST_RESPONSE="$response" \
-    TEST_EXPECTED="$expected" SHUF_CHOICE="$choice" FAKE_WGET="$fake_bin/wget" \
-    FAKE_CORE="$fake_bin/sing-box" TEST_BIN="$fake_bin" TEST_NOSHUFBIN="$no_shuf_bin" TEST_SH_DIR="$repo_root" \
+  local core_file=$1 scenario=$2 primary_body=$3 fallback_body=$4 expected=$5 choice=${6:-first}
+  CORE_FILE="$core_file" TEST_SCENARIO="$scenario" TEST_PRIMARY_BODY="$primary_body" \
+    TEST_FALLBACK_BODY="$fallback_body" TEST_EXPECTED="$expected" SHUF_CHOICE="$choice" \
+    FAKE_CORE="$fake_bin/sing-box" TEST_BIN="$fake_bin" TEST_SH_DIR="$repo_root" \
     PATH="$fake_bin:$PATH" bash <<'CASE'
 set -o pipefail
 
 case_dir=$(mktemp -d)
 cleanup_case() { rm -rf "$case_dir"; }
 trap cleanup_case EXIT
-fail() { echo "FAIL(${CORE_FILE##*/}): $1" >&2; exit 1; }
+fail() { echo "FAIL(${CORE_FILE##*/} $TEST_SCENARIO): $1" >&2; exit 1; }
 
 export FAKE_WGET_LOG="$case_dir/wget.log"
 export FAKE_WGET_ENV_LOG="$case_dir/wget-env.log"
+export FAKE_OPENSSL_LOG="$case_dir/openssl.log"
+export FAKE_OPENSSL_ENV_LOG="$case_dir/openssl-env.log"
+export FAKE_OPENSSL_TIMING_LOG="$case_dir/openssl-timing.log"
 export TIMEOUT_LOG="$case_dir/timeout.log"
-export FAKE_WGET_RESPONSE="$case_dir/response.json"
-export FAKE_WGET_EXIT=0
-export FAKE_WGET_SLEEP=0
+export TEST_PRIMARY_RESPONSE="${TEST_PRIMARY_BODY:-}"
+export TEST_FALLBACK_RESPONSE="${TEST_FALLBACK_BODY:-}"
+export TEST_PRIMARY_EXIT=0
+export TEST_FALLBACK_EXIT=0
+export TEST_TLS_ALLOW_HOSTS=
+export TEST_TLS_FAIL_HOSTS=
+export TEST_TLS12_HOSTS=
+export TEST_TLS_NO_ALPN_HOSTS=
+export TEST_TLS_SLOW_HOSTS=
+export TEST_TLS_DELAY_MS=3
+export TEST_HEAD_FAIL_HOSTS=
+export TEST_CF_RAY_HOSTS=
+export TEST_CF_SERVER_HOSTS=
+export TEST_SHUF_BROKEN=0
+export TEST_TIMEOUT_URL=
+export TEST_LOCATION_PRIMARY=1
+export TEST_LOCATION_FALLBACK=0
+export TEST_PROBES=1
 export SHUF_CHOICE
 export http_proxy=http://script-proxy.invalid
 export https_proxy=http://script-proxy.invalid
@@ -109,19 +202,182 @@ export ALL_PROXY=http://script-proxy.invalid
 export all_proxy=http://script-proxy.invalid
 : >"$FAKE_WGET_LOG"
 : >"$FAKE_WGET_ENV_LOG"
+: >"$FAKE_OPENSSL_LOG"
+: >"$FAKE_OPENSSL_ENV_LOG"
+: >"$FAKE_OPENSSL_TIMING_LOG"
 : >"$TIMEOUT_LOG"
-printf '%s' "$TEST_RESPONSE" >"$FAKE_WGET_RESPONSE"
-case ${TEST_SCENARIO} in
-no-shuf)
-  original_path=$PATH
-  PATH=$TEST_NOSHUFBIN
-  source "$CORE_FILE"
-  PATH="$TEST_BIN:$original_path"
+
+case $TEST_SCENARIO in
+create-us-san-jose)
+  TEST_TLS_ALLOW_HOSTS='www.cdc.gov'
+  ;;
+create-us-los-angeles)
+  TEST_TLS_ALLOW_HOSTS='lamag.org'
+  ;;
+create-us-other-city)
+  TEST_TLS_ALLOW_HOSTS='www.stanford.edu'
+  ;;
+create-us-no-city)
+  TEST_TLS_ALLOW_HOSTS='www.usps.com'
+  ;;
+create-us-bad-city)
+  TEST_TLS_ALLOW_HOSTS='www.nasa.gov'
+  ;;
+create-us-empty-city)
+  TEST_TLS_ALLOW_HOSTS='www.cdc.gov'
+  ;;
+create-us-california)
+  TEST_TLS_ALLOW_HOSTS='www.usps.com'
+  ;;
+create-non-us-san-jose)
+  TEST_TLS_ALLOW_HOSTS='www.uva.nl'
+  ;;
+create-ca)
+  TEST_TLS_ALLOW_HOSTS='www.ubc.ca'
+  ;;
+create-jp)
+  TEST_TLS_ALLOW_HOSTS='www.kyoto-u.ac.jp'
+  ;;
+create-hk)
+  TEST_TLS_ALLOW_HOSTS='www.hku.hk'
+  ;;
+create-sg)
+  TEST_TLS_ALLOW_HOSTS='www.nus.edu.sg'
+  ;;
+create-tw)
+  TEST_TLS_ALLOW_HOSTS='www.sinica.edu.tw'
+  ;;
+create-kr)
+  TEST_TLS_ALLOW_HOSTS='www.kaist.ac.kr'
+  ;;
+create-gb)
+  TEST_TLS_ALLOW_HOSTS='www.ox.ac.uk'
+  ;;
+create-de)
+  TEST_TLS_ALLOW_HOSTS='www.uni-frankfurt.de www.polimi.it'
+  TEST_TLS_SLOW_HOSTS='www.uni-frankfurt.de'
+  ;;
+create-eu)
+  TEST_TLS_ALLOW_HOSTS='www.polimi.it'
+  ;;
+create-unknown)
+  TEST_TLS_ALLOW_HOSTS='www.tesla.com'
+  ;;
+fallback-primary)
+  TEST_PRIMARY_EXIT=8
+  TEST_LOCATION_FALLBACK=1
+  TEST_TLS_ALLOW_HOSTS='trinitycollege.edu.sg'
+  ;;
+fallback-invalid-json)
+  TEST_LOCATION_FALLBACK=1
+  TEST_TLS_ALLOW_HOSTS='www.u-tokyo.ac.jp'
+  ;;
+fallback-missing-country)
+  TEST_LOCATION_FALLBACK=1
+  TEST_TLS_ALLOW_HOSTS='www.utoronto.ca'
+  ;;
+fallback-bad-type)
+  TEST_LOCATION_FALLBACK=1
+  TEST_TLS_ALLOW_HOSTS='www.u-tokyo.ac.jp'
+  ;;
+fallback-array)
+  TEST_LOCATION_FALLBACK=1
+  TEST_TLS_ALLOW_HOSTS='www.utoronto.ca'
+  ;;
+fallback-timeout)
+  TEST_TIMEOUT_URL='my.ippure.com'
+  TEST_LOCATION_PRIMARY=0
+  TEST_LOCATION_FALLBACK=1
+  TEST_TLS_ALLOW_HOSTS='www.kaist.ac.kr'
+  ;;
+fallback-invalid-response)
+  TEST_PRIMARY_EXIT=8
+  TEST_LOCATION_FALLBACK=1
+  TEST_TLS_ALLOW_HOSTS='www.ibm.com'
+  ;;
+fallback-both-fail)
+  TEST_PRIMARY_EXIT=8
+  TEST_FALLBACK_EXIT=8
+  TEST_LOCATION_FALLBACK=1
+  TEST_TLS_ALLOW_HOSTS='www.ebay.com'
+  ;;
+screen-fastest)
+  TEST_TLS_ALLOW_HOSTS='www.uni-frankfurt.de dff.film liebieghaus.de'
+  TEST_TLS_SLOW_HOSTS='www.uni-frankfurt.de dff.film'
+  ;;
+local-priority)
+  TEST_TLS_ALLOW_HOSTS='www.uni-frankfurt.de www.amd.com'
+  TEST_TLS_SLOW_HOSTS='www.uni-frankfurt.de'
+  ;;
+global-fallback)
+  TEST_TLS_ALLOW_HOSTS='www.ibm.com'
+  ;;
+screen-all-fail-first | screen-all-fail-last)
+  TEST_TLS_ALLOW_HOSTS=
+  ;;
+screen-tls12)
+  TEST_TLS12_HOSTS='www.uni-frankfurt.de'
+  TEST_TLS_ALLOW_HOSTS='dff.film'
+  ;;
+screen-no-alpn)
+  TEST_TLS_NO_ALPN_HOSTS='www.uni-frankfurt.de'
+  TEST_TLS_ALLOW_HOSTS='dff.film'
+  ;;
+screen-cf-ray)
+  TEST_TLS_ALLOW_HOSTS='www.uni-frankfurt.de dff.film'
+  TEST_TLS_SLOW_HOSTS='dff.film'
+  TEST_CF_RAY_HOSTS='www.uni-frankfurt.de'
+  ;;
+screen-cf-server)
+  TEST_TLS_ALLOW_HOSTS='www.uni-frankfurt.de dff.film'
+  TEST_TLS_SLOW_HOSTS='dff.film'
+  TEST_CF_SERVER_HOSTS='www.uni-frankfurt.de'
+  ;;
+screen-head-fail)
+  TEST_TLS_ALLOW_HOSTS='www.uni-frankfurt.de dff.film'
+  TEST_TLS_SLOW_HOSTS='dff.film'
+  TEST_HEAD_FAIL_HOSTS='www.uni-frankfurt.de'
+  ;;
+screen-concurrency)
+  TEST_TLS_ALLOW_HOSTS='www.sccoe.org historysanjose.org www.rosicrucianpark.org www.cdc.gov www.stanford.edu www.usps.com www.nasa.gov www.noaa.gov'
+  TEST_TLS_DELAY_MS=60
+  ;;
+screen-shuf-broken)
+  TEST_SHUF_BROKEN=1
+  ;;
+offline-all)
+  TEST_PRIMARY_EXIT=8
+  TEST_FALLBACK_EXIT=8
+  TEST_LOCATION_FALLBACK=1
+  ;;
+create-manual | change-manual | change-other | non-reality | read-only)
+  TEST_LOCATION_PRIMARY=0
+  TEST_PROBES=0
+  ;;
+create-rh2)
+  TEST_TLS_ALLOW_HOSTS='www.nus.edu.sg'
+  ;;
+create-rh2-us)
+  TEST_TLS_ALLOW_HOSTS='www.nasa.gov'
+  ;;
+gen)
+  TEST_TLS_ALLOW_HOSTS='www.hku.hk'
+  ;;
+gen-us-san-jose)
+  TEST_TLS_ALLOW_HOSTS='historysanjose.org'
+  ;;
+change-auto)
+  TEST_TLS_ALLOW_HOSTS='dff.film'
+  ;;
+change-auto-us-los-angeles)
+  TEST_TLS_ALLOW_HOSTS='lamag.org'
   ;;
 *)
-  source "$CORE_FILE"
+  fail "unknown scenario $TEST_SCENARIO"
   ;;
 esac
+
+source "$CORE_FILE"
 
 is_sh_dir=$TEST_SH_DIR
 is_core_dir="$case_dir/core"
@@ -140,18 +396,10 @@ EOF
 is_port_used() { return 1; }
 manage() { :; }
 
-assert_request_count() {
-  local expected_count=$1 count
-  count=$(wc -l <"$FAKE_WGET_LOG")
-  [[ $count == "$expected_count" ]] || fail "expected $expected_count location requests, got $count"
-  if [[ $expected_count != 0 ]]; then
-    grep -Fq 'https://my.ippure.com/v1/info' "$FAKE_WGET_LOG" || fail "location URL was not requested"
-    grep -Fxq '10' "$TIMEOUT_LOG" || fail "location request did not have a 10-second timeout"
-    grep -Fq -- '-T 10' "$FAKE_WGET_LOG" || fail "wget did not have a 10-second timeout"
-    grep -Fq -- '-t 1' "$FAKE_WGET_LOG" || fail "wget retry was not disabled"
-    grep -Fq 'http_proxy= https_proxy= HTTP_PROXY= HTTPS_PROXY= ALL_PROXY= all_proxy=' "$FAKE_WGET_ENV_LOG" || fail "location lookup inherited a proxy"
-    [[ $http_proxy == http://script-proxy.invalid && $https_proxy == http://script-proxy.invalid && $HTTP_PROXY == http://script-proxy.invalid && $HTTPS_PROXY == http://script-proxy.invalid && $ALL_PROXY == http://script-proxy.invalid && $all_proxy == http://script-proxy.invalid ]] || fail "location lookup changed the script proxy environment"
-  fi
+count_lines() {
+  local count
+  count=$(grep -Fc "$1" "$2" || true)
+  printf '%s\n' "${count:-0}"
 }
 
 assert_created_sni() {
@@ -162,19 +410,75 @@ assert_created_sni() {
   [[ $(jq -r '.inbounds[0].tls.reality.handshake.server_port' "$file") == 443 ]] || fail "handshake port changed"
 }
 
-assert_add_result() {
-  local protocol=${1:-reality} file expected
-  expected=$TEST_EXPECTED
-  main add "$protocol" 12345 11111111-1111-1111-1111-111111111111
-  file="$is_conf_dir/$( [[ $protocol == rh2 ]] && echo VLESS-HTTP2-REALITY || echo VLESS-REALITY )-12345.json"
+assert_proxy_clean() {
+  local clear='http_proxy= https_proxy= HTTP_PROXY= HTTPS_PROXY= ALL_PROXY= all_proxy='
+  if grep -Fvxq "$clear" "$FAKE_WGET_ENV_LOG"; then
+    fail "wget inherited a proxy environment"
+  fi
+  if grep -Fvxq "$clear" "$FAKE_OPENSSL_ENV_LOG"; then
+    fail "openssl inherited a proxy environment"
+  fi
+  [[ $http_proxy == http://script-proxy.invalid && $https_proxy == http://script-proxy.invalid && $HTTP_PROXY == http://script-proxy.invalid && $HTTPS_PROXY == http://script-proxy.invalid && $ALL_PROXY == http://script-proxy.invalid && $all_proxy == http://script-proxy.invalid ]] || fail "selection changed the script proxy environment"
+}
+
+assert_network_contract() {
+  local primary=$1 fallback=$2 probes=$3 line
+  [[ $(count_lines 'my.ippure.com/v1/info' "$FAKE_WGET_LOG") == "$primary" ]] || fail "expected $primary primary location requests"
+  [[ $(count_lines 'ipinfo.io/country' "$FAKE_WGET_LOG") == "$fallback" ]] || fail "expected $fallback fallback location requests"
+  assert_proxy_clean
+  while IFS= read -r line; do
+    case $line in
+    *my.ippure.com/v1/info* | *ipinfo.io/country*)
+      [[ $line == *'-T 10'* && $line == *'-t 1'* ]] || fail "location request missing timeout or retry limit: $line"
+      ;;
+    *--spider*)
+      [[ $line == *'-T 8'* && $line == *'-t 1'* && $line == *'--max-redirect=0'* ]] || fail "HEAD probe missing timeout/redirect guard: $line"
+      ;;
+    *)
+      fail "unexpected wget invocation: $line"
+      ;;
+    esac
+  done <"$FAKE_WGET_LOG"
+  if [[ $probes == 1 ]]; then
+    [[ -s $FAKE_OPENSSL_LOG ]] || fail "expected TLS probes"
+    if grep -Fvq -- '-alpn h2' "$FAKE_OPENSSL_LOG"; then
+      fail "TLS probe missing ALPN h2"
+    fi
+    if grep -Fvq -- '-tls1_3' "$FAKE_OPENSSL_LOG"; then
+      fail "TLS probe missing TLS 1.3 restriction"
+    fi
+    grep -Fxq '8' "$TIMEOUT_LOG" || fail "TLS/HEAD probes did not use an 8-second timeout"
+  else
+    [[ ! -s $FAKE_OPENSSL_LOG ]] || fail "unexpected TLS probes"
+  fi
+  if [[ $primary == 1 || $fallback == 1 ]]; then
+    grep -Fxq '10' "$TIMEOUT_LOG" || fail "location lookup did not use a 10-second timeout"
+  fi
+}
+
+assert_no_network() {
+  [[ ! -s $FAKE_WGET_LOG ]] || fail "unexpected wget requests: $(tr '\n' ';' <"$FAKE_WGET_LOG")"
+  [[ ! -s $FAKE_OPENSSL_LOG ]] || fail "unexpected openssl requests"
+  [[ ! -s $TIMEOUT_LOG ]] || fail "unexpected timeout invocations"
+  [[ ! -s $FAKE_WGET_ENV_LOG ]] || fail "unexpected wget environment log entries"
+}
+
+do_auto_add() {
+  local protocol=${1:-reality} file
+  main add "$protocol" 12345 11111111-1111-1111-1111-111111111111 || fail "automatic REALITY add failed"
+  if [[ $protocol == rh2 ]]; then
+    file="$is_conf_dir/VLESS-HTTP2-REALITY-12345.json"
+  else
+    file="$is_conf_dir/VLESS-REALITY-12345.json"
+  fi
   [[ -f $file ]] || fail "automatic REALITY add did not write a configuration"
-  assert_created_sni "$file" "$expected"
-  [[ $(jq -r '.inbounds[0].listen' "$file") == "::" ]] || fail "default listener changed"
-  [[ $is_url == *"sni=$expected"* ]] || fail "share URL did not use the selected SNI"
+  assert_created_sni "$file" "$TEST_EXPECTED"
+  [[ $(jq -r '.inbounds[0].listen' "$file") == '::' ]] || fail "default listener changed"
+  [[ $is_url == *"sni=$TEST_EXPECTED"* ]] || fail "share URL did not use the selected SNI"
   if [[ $protocol == rh2 ]]; then
     [[ $(jq -r '.inbounds[0].transport.type' "$file") == http ]] || fail "HTTP2-REALITY transport changed"
   fi
-  assert_request_count 1
+  assert_network_contract "$TEST_LOCATION_PRIMARY" "$TEST_LOCATION_FALLBACK" "$TEST_PROBES"
 }
 
 write_existing_reality() {
@@ -189,136 +493,142 @@ EOF
 }
 
 case $TEST_SCENARIO in
-create-de-first | create-de-last | create-sg | create-sg-bad-city | create-hk-first | create-hk-last | create-hk-bad-city | create-de-bad-city | create-fallback | create-fallback-last | create-us-san-jose-first | create-us-san-jose-middle | create-us-san-jose-last | create-us-los-angeles | create-us-new-york | create-us-santa-clara | create-us-no-city | create-us-empty-city | create-us-null-city | create-us-bad-city | create-us-california | create-us-ca | create-non-us-san-jose | create-non-us-los-angeles | malformed | array | empty | missing-country | null-country | bad-country-type | unknown-country | http-error | network-error | timeout | no-shuf)
-  if [[ $TEST_SCENARIO == http-error || $TEST_SCENARIO == network-error ]]; then
-    export FAKE_WGET_EXIT=8
-  fi
-  if [[ $TEST_SCENARIO == timeout ]]; then
-    export FAKE_WGET_SLEEP=11
-  fi
-  if [[ $TEST_SCENARIO == create-de-last || $TEST_SCENARIO == create-hk-last || $TEST_SCENARIO == create-fallback-last || $TEST_SCENARIO == create-us-san-jose-last ]]; then
-    export SHUF_CHOICE=last
-  fi
-  if [[ $TEST_SCENARIO == create-us-san-jose-middle ]]; then
-    export SHUF_CHOICE=middle
-  fi
-  assert_add_result
-  ;;
 create-rh2 | create-rh2-us)
-  assert_add_result rh2
+  do_auto_add rh2
   ;;
 create-manual)
-  main add reality 12345 11111111-1111-1111-1111-111111111111 www.cloudflare.com
-  file="$is_conf_dir/VLESS-REALITY-12345.json"
-  assert_created_sni "$file" www.cloudflare.com
+  main add reality 12345 11111111-1111-1111-1111-111111111111 www.cloudflare.com || fail "explicit SNI add failed"
+  assert_created_sni "$is_conf_dir/VLESS-REALITY-12345.json" www.cloudflare.com
   [[ $is_url == *"sni=www.cloudflare.com"* ]] || fail "explicit SNI missing from share URL"
-  assert_request_count 0
+  assert_no_network
   ;;
-gen | gen-us-san-jose | gen-us-los-angeles)
-  main gen reality 12345 11111111-1111-1111-1111-111111111111 >"$case_dir/gen.out"
+create-*)
+  do_auto_add reality
+  ;;
+gen | gen-us-san-jose)
+  main gen reality 12345 11111111-1111-1111-1111-111111111111 >"$case_dir/gen.out" || fail "gen failed"
   [[ ! -e "$is_conf_dir/VLESS-REALITY-12345.json" ]] || fail "gen wrote a configuration file"
   generated=$(awk 'BEGIN{printing=0} /^\{/ {printing=1} printing {print}' "$case_dir/gen.out")
   [[ $(jq -r '.inbounds[0].tls.server_name' <<<"$generated") == "$TEST_EXPECTED" ]] || fail "gen did not use the selected SNI"
   [[ $(jq -r '.inbounds[0].tls.reality.handshake.server' <<<"$generated") == "$TEST_EXPECTED" ]] || fail "gen handshake SNI differs"
-  assert_request_count 1
+  assert_network_contract "$TEST_LOCATION_PRIMARY" "$TEST_LOCATION_FALLBACK" "$TEST_PROBES"
   ;;
-change-auto | change-auto-us-san-jose | change-auto-us-los-angeles)
+change-auto | change-auto-us-los-angeles)
   write_existing_reality
   cp "$is_conf_dir/VLESS-REALITY-23456.json" "$case_dir/other-node.before"
   cp "$is_conf_dir/.quan-meta/VLESS-REALITY-23456.json.meta.json" "$case_dir/other-node-meta.before"
-  main change VLESS-REALITY-12345.json sni auto >/dev/null
+  main change VLESS-REALITY-12345.json sni auto >/dev/null || fail "sni auto failed"
   assert_created_sni "$is_conf_dir/VLESS-REALITY-12345.json" "$TEST_EXPECTED"
   jq -e '.node_name == "KeptName" and .entry_addr == "edge.example.com" and .outbound_mode == "V4优先" and .custom == "preserve"' "$is_conf_dir/.quan-meta/VLESS-REALITY-12345.json.meta.json" >/dev/null || fail "SNI auto changed node metadata"
   jq -e '.inbounds[0].users[0].uuid == "11111111-1111-1111-1111-111111111111" and .inbounds[0].tls.reality.private_key == "private-key-value"' "$is_conf_dir/VLESS-REALITY-12345.json" >/dev/null || fail "SNI auto changed the UUID or private key"
   [[ $is_url == *"sni=$TEST_EXPECTED"* ]] || fail "share URL did not use the automatically selected SNI"
   cmp -s "$case_dir/other-node.before" "$is_conf_dir/VLESS-REALITY-23456.json" || fail "SNI auto changed another node"
   cmp -s "$case_dir/other-node-meta.before" "$is_conf_dir/.quan-meta/VLESS-REALITY-23456.json.meta.json" || fail "SNI auto changed another node's metadata"
-  assert_request_count 1
-  ;;
-change-other)
-  write_existing_reality
-  main change VLESS-REALITY-12345.json name ChangedName >/dev/null
-  assert_created_sni "$is_conf_dir/VLESS-REALITY-12345.json" old.example.com
-  assert_request_count 0
+  assert_network_contract "$TEST_LOCATION_PRIMARY" "$TEST_LOCATION_FALLBACK" "$TEST_PROBES"
   ;;
 change-manual)
   write_existing_reality
-  main change VLESS-REALITY-12345.json sni manual.example.com >/dev/null
+  main change VLESS-REALITY-12345.json sni manual.example.com >/dev/null || fail "explicit SNI change failed"
   assert_created_sni "$is_conf_dir/VLESS-REALITY-12345.json" manual.example.com
-  assert_request_count 0
+  assert_no_network
+  ;;
+change-other)
+  write_existing_reality
+  main change VLESS-REALITY-12345.json name ChangedName >/dev/null || fail "name change failed"
+  assert_created_sni "$is_conf_dir/VLESS-REALITY-12345.json" old.example.com
+  assert_no_network
   ;;
 non-reality)
-  main add ss 12345 test-password aes-128-gcm >/dev/null
+  main add ss 12345 test-password aes-128-gcm >/dev/null || fail "non-REALITY add failed"
   [[ -f "$is_conf_dir/Shadowsocks-12345.json" ]] || fail "non-REALITY configuration was not created"
-  assert_request_count 0
+  assert_no_network
   ;;
 read-only)
   write_existing_reality
-  main info VLESS-REALITY-12345.json >/dev/null
+  main info VLESS-REALITY-12345.json >/dev/null || fail "info failed"
   [[ $is_url == *"sni=old.example.com"* ]] || fail "read-only info changed the existing SNI"
-  main help >/dev/null
-  assert_request_count 0
+  main help >/dev/null || fail "help failed"
+  assert_no_network
   ;;
-*) fail "unknown scenario $TEST_SCENARIO" ;;
+screen-concurrency)
+  main add reality 12345 11111111-1111-1111-1111-111111111111 || fail "concurrency add failed"
+  selected=$(jq -r '.inbounds[0].tls.server_name' "$is_conf_dir/VLESS-REALITY-12345.json")
+  [[ " $TEST_TLS_ALLOW_HOSTS " == *" $selected "* ]] || fail "selected SNI $selected is outside the qualified pool"
+  max_concurrency=$(awk '$2 == "start" { active++; if (active > max) max = active } $2 == "end" { active-- } END { print max + 0 }' "$FAKE_OPENSSL_TIMING_LOG")
+  ((max_concurrency >= 2)) || fail "TLS probes did not run concurrently (max=$max_concurrency)"
+  ((max_concurrency <= 4)) || fail "TLS probe concurrency exceeded the 4-job limit (max=$max_concurrency)"
+  assert_network_contract "$TEST_LOCATION_PRIMARY" "$TEST_LOCATION_FALLBACK" "$TEST_PROBES"
+  ;;
+offline-all)
+  do_auto_add reality
+  ;;
+fallback-* | screen-* | local-priority | global-fallback)
+  do_auto_add reality
+  ;;
+*)
+  fail "unknown scenario $TEST_SCENARIO"
+  ;;
 esac
 CASE
 }
 
 expect_case() {
-  local core=$1 scenario=$2 response=$3 expected=$4 choice=${5:-first}
-  run_case "$core" "$scenario" "$response" "$expected" "$choice"
+  local core=$1 scenario=$2 primary=$3 fallback=$4 expected=$5 choice=${6:-first}
+  run_case "$core" "$scenario" "$primary" "$fallback" "$expected" "$choice"
   echo "PASS: ${core##*/} $scenario"
 }
 
 for core_file in "$repo_root/src/core.sh"; do
-  expect_case "$core_file" create-de-first '{"countryCode":"DE"}' www.uni-frankfurt.de
-  expect_case "$core_file" create-de-last '{"countryCode":"DE"}' dff.film last
-  expect_case "$core_file" create-sg '{"countryCode":"SG"}' trinitycollege.edu.sg
-  expect_case "$core_file" create-hk-first '{"countryCode":"HK"}' www.hkapa.edu
-  expect_case "$core_file" create-hk-last '{"countryCode":"HK"}' www.archsd.gov.hk last
-  expect_case "$core_file" create-hk-bad-city '{"countryCode":"HK","city":7}' www.hkapa.edu
-  expect_case "$core_file" create-de-bad-city '{"countryCode":"DE","city":null}' www.uni-frankfurt.de
-  expect_case "$core_file" create-sg-bad-city '{"countryCode":"SG","city":[]}' trinitycollege.edu.sg
-  expect_case "$core_file" create-fallback '{"countryCode":"US","city":"San Diego"}' www.amd.com
-  expect_case "$core_file" create-fallback-last '{"countryCode":"US","city":"San Diego"}' www.amazon.com last
-  expect_case "$core_file" create-us-san-jose-first '{"countryCode":"US","city":"San Jose"}' www.sccoe.org
-  expect_case "$core_file" create-us-san-jose-middle '{"countryCode":"US","city":"San Jose"}' historysanjose.org middle
-  expect_case "$core_file" create-us-san-jose-last '{"countryCode":"US","city":"San Jose"}' www.rosicrucianpark.org last
-  expect_case "$core_file" create-us-los-angeles '{"countryCode":"US","city":"Los Angeles"}' lamag.org
-  expect_case "$core_file" create-us-new-york '{"countryCode":"US","city":"New York"}' www.amd.com
-  expect_case "$core_file" create-us-santa-clara '{"countryCode":"US","city":"Santa Clara"}' www.amd.com
-  expect_case "$core_file" create-us-no-city '{"countryCode":"US"}' www.amd.com
-  expect_case "$core_file" create-us-empty-city '{"countryCode":"US","city":""}' www.amd.com
-  expect_case "$core_file" create-us-null-city '{"countryCode":"US","city":null}' www.amd.com
-  expect_case "$core_file" create-us-bad-city '{"countryCode":"US","city":7}' www.amd.com
-  expect_case "$core_file" create-us-california '{"countryCode":"US","city":"California","regionCode":"CA"}' www.amd.com
-  expect_case "$core_file" create-us-ca '{"countryCode":"US","city":"CA"}' www.amd.com
-  expect_case "$core_file" create-non-us-san-jose '{"countryCode":"NL","city":"San Jose"}' www.amd.com
-  expect_case "$core_file" create-non-us-los-angeles '{"countryCode":"NL","city":"Los Angeles"}' www.amd.com
-  expect_case "$core_file" malformed '{"countryCode":' www.amd.com
-  expect_case "$core_file" array '[{"countryCode":"DE"}]' www.amd.com
-  expect_case "$core_file" empty '' www.amd.com
-  expect_case "$core_file" missing-country '{"city":"Frankfurt"}' www.amd.com
-  expect_case "$core_file" null-country '{"countryCode":null}' www.amd.com
-  expect_case "$core_file" bad-country-type '{"countryCode":7}' www.amd.com
-  expect_case "$core_file" unknown-country '{"countryCode":"NL"}' www.amd.com
-  expect_case "$core_file" http-error '{"countryCode":"DE"}' www.amd.com
-  expect_case "$core_file" network-error '{"countryCode":"DE"}' www.amd.com
-  expect_case "$core_file" timeout '{"countryCode":"DE"}' www.amd.com
-  expect_case "$core_file" no-shuf '{"countryCode":"SG"}' trinitycollege.edu.sg
-  expect_case "$core_file" create-rh2 '{"countryCode":"HK"}' www.hkapa.edu
-  expect_case "$core_file" create-rh2-us '{"countryCode":"US","city":"San Jose"}' www.sccoe.org
-  expect_case "$core_file" create-manual '{"countryCode":"DE"}' www.cloudflare.com
-  expect_case "$core_file" gen '{"countryCode":"SG"}' trinitycollege.edu.sg
-  expect_case "$core_file" gen-us-san-jose '{"countryCode":"US","city":"San Jose"}' historysanjose.org middle
-  expect_case "$core_file" gen-us-los-angeles '{"countryCode":"US","city":"Los Angeles"}' lamag.org
-  expect_case "$core_file" change-auto '{"countryCode":"HK"}' www.hkapa.edu
-  expect_case "$core_file" change-auto-us-san-jose '{"countryCode":"US","city":"San Jose"}' www.rosicrucianpark.org last
-  expect_case "$core_file" change-auto-us-los-angeles '{"countryCode":"US","city":"Los Angeles"}' lamag.org
-  expect_case "$core_file" change-other '{"countryCode":"US","city":"Los Angeles"}' old.example.com
-  expect_case "$core_file" change-manual '{"countryCode":"DE"}' manual.example.com
-  expect_case "$core_file" non-reality '{"countryCode":"DE"}' ''
-  expect_case "$core_file" read-only '{"countryCode":"DE"}' old.example.com
+  expect_case "$core_file" create-us-san-jose '{"countryCode":"US","city":"San Jose"}' '' www.cdc.gov
+  expect_case "$core_file" create-us-los-angeles '{"countryCode":"US","city":"Los Angeles"}' '' lamag.org
+  expect_case "$core_file" create-us-other-city '{"countryCode":"US","city":"San Diego"}' '' www.stanford.edu
+  expect_case "$core_file" create-us-no-city '{"countryCode":"US"}' '' www.usps.com
+  expect_case "$core_file" create-us-empty-city '{"countryCode":"US","city":""}' '' www.cdc.gov
+  expect_case "$core_file" create-us-california '{"countryCode":"US","city":"California","regionCode":"CA"}' '' www.usps.com
+  expect_case "$core_file" create-non-us-san-jose '{"countryCode":"NL","city":"San Jose"}' '' www.uva.nl
+  expect_case "$core_file" create-us-bad-city '{"countryCode":"US","city":7}' '' www.nasa.gov
+  expect_case "$core_file" create-ca '{"countryCode":"CA"}' '' www.ubc.ca
+  expect_case "$core_file" create-jp '{"countryCode":"JP"}' '' www.kyoto-u.ac.jp
+  expect_case "$core_file" create-hk '{"countryCode":"HK"}' '' www.hku.hk
+  expect_case "$core_file" create-sg '{"countryCode":"SG"}' '' www.nus.edu.sg
+  expect_case "$core_file" create-tw '{"countryCode":"TW"}' '' www.sinica.edu.tw
+  expect_case "$core_file" create-kr '{"countryCode":"KR"}' '' www.kaist.ac.kr
+  expect_case "$core_file" create-gb '{"countryCode":"GB"}' '' www.ox.ac.uk
+  expect_case "$core_file" create-de '{"countryCode":"DE"}' '' www.polimi.it
+  expect_case "$core_file" create-eu '{"countryCode":"IT"}' '' www.polimi.it
+  expect_case "$core_file" create-unknown '{"countryCode":"BR"}' '' www.tesla.com
+  expect_case "$core_file" fallback-primary '' 'SG' trinitycollege.edu.sg
+  expect_case "$core_file" fallback-invalid-json '{"countryCode":' 'JP' www.u-tokyo.ac.jp
+  expect_case "$core_file" fallback-missing-country '{"city":"Frankfurt"}' 'CA' www.utoronto.ca
+  expect_case "$core_file" fallback-bad-type '{"countryCode":7}' 'JP' www.u-tokyo.ac.jp
+  expect_case "$core_file" fallback-array '[{"countryCode":"DE"}]' 'CA' www.utoronto.ca
+  expect_case "$core_file" fallback-timeout '' 'KR' www.kaist.ac.kr
+  expect_case "$core_file" fallback-invalid-response '' 'not-a-country' www.ibm.com
+  expect_case "$core_file" fallback-both-fail '' '' www.ebay.com
+  expect_case "$core_file" screen-fastest '{"countryCode":"DE"}' '' liebieghaus.de
+  expect_case "$core_file" local-priority '{"countryCode":"DE"}' '' www.uni-frankfurt.de
+  expect_case "$core_file" global-fallback '{"countryCode":"CA"}' '' www.ibm.com
+  expect_case "$core_file" screen-all-fail-first '{"countryCode":"DE"}' '' www.uni-frankfurt.de first
+  expect_case "$core_file" screen-all-fail-last '{"countryCode":"DE"}' '' www.amazon.com last
+  expect_case "$core_file" screen-shuf-broken '{"countryCode":"DE"}' '' www.uni-frankfurt.de first
+  expect_case "$core_file" screen-tls12 '{"countryCode":"DE"}' '' dff.film
+  expect_case "$core_file" screen-no-alpn '{"countryCode":"DE"}' '' dff.film
+  expect_case "$core_file" screen-cf-ray '{"countryCode":"DE"}' '' dff.film
+  expect_case "$core_file" screen-cf-server '{"countryCode":"DE"}' '' dff.film
+  expect_case "$core_file" screen-head-fail '{"countryCode":"DE"}' '' dff.film
+  expect_case "$core_file" screen-concurrency '{"countryCode":"US","city":"San Jose"}' '' any
+  expect_case "$core_file" offline-all '' '' www.amd.com first
+  expect_case "$core_file" create-manual '{"countryCode":"DE"}' '' www.cloudflare.com
+  expect_case "$core_file" create-rh2 '{"countryCode":"SG"}' '' www.nus.edu.sg
+  expect_case "$core_file" create-rh2-us '{"countryCode":"US","city":"San Jose"}' '' www.nasa.gov
+  expect_case "$core_file" gen '{"countryCode":"HK"}' '' www.hku.hk
+  expect_case "$core_file" gen-us-san-jose '{"countryCode":"US","city":"San Jose"}' '' historysanjose.org
+  expect_case "$core_file" change-auto '{"countryCode":"DE"}' '' dff.film
+  expect_case "$core_file" change-auto-us-los-angeles '{"countryCode":"US","city":"Los Angeles"}' '' lamag.org
+  expect_case "$core_file" change-manual '{"countryCode":"DE"}' '' manual.example.com
+  expect_case "$core_file" change-other '{"countryCode":"DE"}' '' old.example.com
+  expect_case "$core_file" non-reality '{"countryCode":"DE"}' '' ''
+  expect_case "$core_file" read-only '{"countryCode":"DE"}' '' old.example.com
 done
 
 echo 'All REALITY SNI tests passed.'

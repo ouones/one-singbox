@@ -270,7 +270,7 @@ init_entry() {
     start | stop | r | restart)
         is_core_defer_modules=1
         ;;
-    ip | get-port | ssss | ss2022 | relay | block-cn | __post-update)
+    ip | get-port | ssss | ss2022 | relay | block-cn | sni-check | __post-update)
         ;;
     v | ver | version)
         init_core_ver

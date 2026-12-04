@@ -14,7 +14,7 @@ fail() {
 }
 
 # 1. Verify cohesive submodule files exist and core.sh was meaningfully reduced.
-for mod in meta uri route node relay; do
+for mod in meta uri route sni node relay; do
     [[ -f "$repo_root/src/${mod}.sh" ]] || fail "missing split module: src/${mod}.sh"
 done
 
