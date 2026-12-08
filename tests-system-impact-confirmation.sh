@@ -184,7 +184,7 @@ run_block_cn_confirmation_case() {
     export TEST_STATE_FILE="$case_dir/service.state"
     printf 'active\n' >"$TEST_STATE_FILE"
 
-    for spec in 'disabled|enable|启用屏蔽回国流量（block-cn）|写入启用标记、同步回国白名单并重写运行时路由' 'enabled|disable|停用屏蔽回国流量（block-cn）|移除启用标记并重写运行时路由，恢复原有出站规则'; do
+    for spec in 'disabled|enable|启用屏蔽回国流量（block-cn）|写入启用标记并按官方 @cn 规则集重写运行时路由' 'enabled|disable|停用屏蔽回国流量（block-cn）|移除启用标记并重写运行时路由，恢复原有出站规则'; do
         IFS='|' read -r initial action object impact <<<"$spec"
         for answer in y n; do
             : >"$SERVICE_LOG"

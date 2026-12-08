@@ -2915,7 +2915,7 @@ system_tools_menu() {
             if block_cn_is_enabled; then
                 menu_action menu_system_impact "停用屏蔽回国流量（block-cn）" "移除启用标记并重写运行时路由，恢复原有出站规则" "是" block_cn_menu_toggle
             else
-                menu_action menu_system_impact "启用屏蔽回国流量（block-cn）" "写入启用标记、同步回国白名单并重写运行时路由" "是" block_cn_menu_toggle
+                menu_action menu_system_impact "启用屏蔽回国流量（block-cn）" "写入启用标记并按官方 @cn 规则集重写运行时路由" "是" block_cn_menu_toggle
             fi
             ;;
         5)
