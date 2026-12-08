@@ -94,72 +94,24 @@ block_cn_clean_all_legacy_inbounds() {
     done
 }
 
-block_cn_load_whitelist_rules() {
-    local file=${1:-${is_core_dir:-/etc/sing-box}/.cn-whitelist.json}
-    [[ -f $file ]] || {
-        echo "[]"
-        return 0
-    }
-    jq -ec '
-        if type == "array" then
-            .
-        elif type == "object" then
-            [.]
-        else
-            []
-        end
-        | map(select(type == "object" and (((.domain // []) + (.domain_suffix // [])) | length > 0)))
-    ' "$file" 2>/dev/null || echo "[]"
+block_cn_legacy_whitelist_domains() {
+    local file=${is_core_dir:-/etc/sing-box}/.cn-whitelist.json
+    local builtin='["apple.com","cdn-apple.com","google.com","microsoft.com","gstatic.com","googleapis.com","pki.goog","windowsupdate.com","www.gstatic.com","connectivitycheck.gstatic.com","fonts.gstatic.com","fonts.googleapis.com","c.pki.goog","crl.pki.goog","crls.pki.goog","i.pki.goog","o.pki.goog","ocsp.pki.goog","recaptcha.net","www.recaptcha.net","www.apple.com","mesu.apple.com","swcdn.apple.com","swscan.apple.com","ocsp.apple.com","ocsp2.apple.com","updates-http.cdn-apple.com","updates.cdn-apple.com","configuration.apple.com","valid.apple.com","ctldl.windowsupdate.com","download.microsoft.com","tlu.dl.delivery.mp.microsoft.com","download.windowsupdate.com","dl.delivery.mp.microsoft.com"]'
+    local cached='[]'
+    if [[ -f $file ]]; then
+        cached=$(jq -c '
+            [ (if type == "array" then .[] else . end)
+              | ((.domain // []) | if type == "array" then .[] else empty end),
+                ((.domain_suffix // []) | if type == "array" then .[] else empty end)
+            ] | map(select(type == "string" and length > 0))
+        ' "$file" 2>/dev/null) || cached='[]'
+    fi
+    jq -cn --argjson builtin "$builtin" --argjson cached "$cached" '$builtin + $cached | unique'
 }
 
-block_cn_sync_whitelist() {
-    local core_dir=${is_core_dir:-/etc/sing-box}
-    local cache_file="$core_dir/.cn-whitelist.json"
-    local url="${BLOCK_CN_WHITELIST_URL:-https://raw.githubusercontent.com/ouones/quan/refs/heads/main/sing-box/cn-whitelist.jsonc}"
-    local tmp_download tmp_clean tmp_json
-    local download_ok=0
-
-    mkdir -p "$core_dir" 2>/dev/null || true
-    tmp_download=$(mktemp "$core_dir/.cn-whitelist.download.XXXXXX" 2>/dev/null || mktemp)
-
-    if type -P curl >/dev/null 2>&1; then
-        if curl -fsSL --connect-timeout 10 -m 30 "$url" -o "$tmp_download" 2>/dev/null; then
-            download_ok=1
-        fi
-    elif type -P wget >/dev/null 2>&1; then
-        if wget --no-check-certificate -q -T 10 -t 2 "$url" -O "$tmp_download" 2>/dev/null; then
-            download_ok=1
-        fi
-    fi
-
-    if [[ $download_ok -eq 1 && -s $tmp_download ]]; then
-        tmp_clean=$(json_strip_comments "$tmp_download" 2>/dev/null)
-        if [[ $tmp_clean ]]; then
-            tmp_json=$(jq -c '
-                if type == "object" then
-                    del(.inbound) | .action = (.action // "route") | .outbound = "direct"
-                elif type == "array" then
-                    map(if type == "object" then del(.inbound) | .action = (.action // "route") | .outbound = "direct" else empty end)
-                else
-                    empty
-                end
-            ' <<<"$tmp_clean" 2>/dev/null)
-        fi
-    fi
-
-    if [[ $tmp_json ]] && jq -e 'if type == "array" then length > 0 elif type == "object" then (((.domain // []) + (.domain_suffix // [])) | length > 0) else false end' <<<"$tmp_json" >/dev/null 2>&1; then
-        printf '%s\n' "$tmp_json" | jq . >"$tmp_download" && mv -f "$tmp_download" "$cache_file"
-        return 0
-    fi
-
-    rm -f "$tmp_download"
-
-    if [[ -f $cache_file ]] && jq -e . "$cache_file" >/dev/null 2>&1; then
-        warn "下载回国白名单失败，自动降级采用本地缓存白名单"
-        return 0
-    fi
-
-    warn "下载回国白名单失败且无本地缓存，将跳过白名单规则注入"
+block_cn_cleanup_legacy_whitelist() {
+    local file=${1:-${is_core_dir:-/etc/sing-box}/.cn-whitelist.json}
+    rm -f "$file" 2>/dev/null || true
     return 0
 }
 
@@ -173,7 +125,6 @@ block_cn_enable() {
         err "无法创建状态文件: $core_dir/.block-cn-enabled"
         return 1
     }
-    block_cn_sync_whitelist
     block_cn_clean_all_legacy_inbounds "${is_conf_dir:-$core_dir/conf}"
     sync_runtime_node_outbound_modes "$is_config_json" "$is_config_json" "${is_conf_dir:-$core_dir/conf}" 1 || {
         rm -f "$core_dir/.block-cn-enabled"
@@ -301,17 +252,18 @@ render_runtime_node_outbound_modes() {
     local resolver file cfg mode outbound meta_path tags config_type server add_resolver status method password
     local core_dir=${is_core_dir:-/etc/sing-box}
     local block_cn_enabled=false
-    local cached_whitelist="[]"
+    local legacy_whitelist="[]"
+    local relay_inbounds="[]"
     local has_direct_nodes=false
     local node_specs_jsonl=""
     local proxy_specs_jsonl=""
-    local -a node_files=() node_cfgs=() meta_files=() meta_unique_files=()
+    local -a node_files=() node_cfgs=() meta_files=() meta_unique_files=() relay_files=()
     local -a node_fields=() meta_fields=()
     local -A used_proxy_tags=()
     local -A node_tags_by_file=() node_seen_count=()
     local -A meta_status_by_file=() meta_mode_by_file=() meta_has_mode_by_file=()
     local -A meta_type_by_file=() meta_server_by_file=() meta_method_by_file=() meta_password_by_file=() meta_cfg_by_file=() meta_seen_count=()
-    local i batch_ok=1
+    local i batch_ok=1 nullglob_was_set=0
 
     runtime_sync_error=
     [[ -f $source_config && $output ]] || {
@@ -333,11 +285,19 @@ render_runtime_node_outbound_modes() {
     }
     [[ $resolver ]] || resolver=local
 
-    if [[ -f $core_dir/.cn-whitelist.json ]]; then
-        cached_whitelist=$(block_cn_load_whitelist_rules "$core_dir/.cn-whitelist.json")
-    fi
+    legacy_whitelist=$(block_cn_legacy_whitelist_domains)
     if block_cn_is_enabled; then
         block_cn_enabled=true
+    fi
+
+    if [[ -d $config_dir ]]; then
+        shopt -q nullglob && nullglob_was_set=1
+        shopt -s nullglob
+        relay_files=("$config_dir"/relay-*.json)
+        (( nullglob_was_set )) || shopt -u nullglob
+        if (( ${#relay_files[@]} > 0 )); then
+            relay_inbounds=$(jq -s '[.[] | .inbounds[]? | .tag? // empty | select(type == "string" and length > 0)] | unique' "${relay_files[@]}" 2>/dev/null) || relay_inbounds="[]"
+        fi
     fi
 
     _collect_managed_node_files "$config_dir" "$override_cfg" "$override_meta" node_files node_cfgs meta_files meta_unique_files
@@ -514,7 +474,8 @@ render_runtime_node_outbound_modes() {
         done
     fi
 
-    jq --arg resolver "$resolver" --argjson has_direct "$has_direct_nodes" --argjson block_cn_enabled "$block_cn_enabled" --argjson cached_whitelist "$cached_whitelist" --slurpfile node_specs <(printf '%s' "$node_specs_jsonl") --slurpfile proxy_specs <(printf '%s' "$proxy_specs_jsonl") '
+    jq --arg resolver "$resolver" --argjson has_direct "$has_direct_nodes" --argjson block_cn_enabled "$block_cn_enabled" --argjson legacy_whitelist "$legacy_whitelist" --argjson relay_inbounds "$relay_inbounds" --slurpfile node_specs <(printf '%s' "$node_specs_jsonl") --slurpfile proxy_specs <(printf '%s' "$proxy_specs_jsonl") '
+        def as_array: if type == "array" then . else [] end;
         def direct_managed_tags: ["direct_v6_pref","direct_v4_pref","direct_v4_only","direct_v6_only"];
         def is_managed_outbound_tag($tag):
             $tag == "block"
@@ -528,34 +489,66 @@ render_runtime_node_outbound_modes() {
                 ((keys - ["action","outbound"]) | length) == 0
                 or (
                     ((keys - ["action","outbound","inbound"]) | length) == 0
-                    and ((.inbound | type) == "array")
-                    and ((.inbound | length) > 0)
-                    and (.inbound | any(.[]; . as $tag | ($managed_inbounds | index($tag)) != null))
+                    and ((.inbound | as_array | length) > 0)
+                    and (.inbound | as_array | any(.[]; . as $tag | ($managed_inbounds | index($tag)) != null))
                 )
             );
-        def is_managed_whitelist_rule($managed_inbounds):
-            (is_broad_direct_rule($managed_inbounds) | not) and (
-                . as $rule |
-                (
-                    (($cached_whitelist // []) | any(
-                        . as $cw |
-                        ($cw.domain != null and $rule.domain == $cw.domain)
-                        or ($cw.domain_suffix != null and $rule.domain_suffix == $cw.domain_suffix)
-                    ))
-                    or (
-                        ($rule.domain // []) | any(. == "connectivitycheck.gstatic.com" or . == "www.gstatic.com")
-                    )
-                )
-            );
+        def direct_strategy($tag):
+            if $tag == "direct_v4_pref" then "prefer_ipv4"
+            elif $tag == "direct_v6_pref" then "prefer_ipv6"
+            elif $tag == "direct_v4_only" then "ipv4_only"
+            elif $tag == "direct_v6_only" then "ipv6_only"
+            else null
+            end;
+        def strategy_order($strategy):
+            (["prefer_ipv4", "prefer_ipv6", "ipv4_only", "ipv6_only"] | index($strategy)) // 99;
+        def rule_domains:
+            [ ((.domain // []) | if type == "array" then .[] else . end),
+              ((.domain_suffix // []) | if type == "array" then .[] else . end) ]
+            | map(select(type == "string" and length > 0))
+            | map(if startswith(".") then ltrimstr(".") else . end);
+        def is_legacy_whitelist_rule:
+            (((keys - ["action","outbound","inbound","domain","domain_suffix"]) | length) == 0)
+            and (.action == null or .action == "route")
+            and ((rule_domains | length) > 0)
+            and ((.outbound // "") as $tag | ($tag == "direct" or is_managed_route_tag($tag)))
+            and (rule_domains | all(.[]; . as $d | ($legacy_whitelist | index($d)) != null));
+        def is_managed_resolve_rule:
+            .action == "resolve"
+            and ((keys - ["action","server","strategy","inbound"]) | length) == 0
+            and has("server")
+            and ((.server | type) == "string")
+            and ((.strategy // "") as $s | (["prefer_ipv4","prefer_ipv6","ipv4_only","ipv6_only"] | index($s)) != null)
+            and ((.inbound | as_array | length) > 0);
         def is_managed_block_rule:
-            (.action == "reject" or .outbound == "block") and (.ip_is_private == true or .rule_set == ["geosite-cn", "geoip-cn"]);
+            (.action == "reject" or .outbound == "block") and (
+                .ip_is_private == true
+                or .rule_set == ["geosite-cn", "geoip-cn"]
+                or .rule_set == ["geoip-cn"]
+                or (
+                    .type == "logical"
+                    and .mode == "and"
+                    and ((.rules | as_array | length) > 0)
+                    and any((.rules | as_array)[]; .rule_set == ["geosite-cn"])
+                    and any((.rules | as_array)[]; .rule_set == ["geosite-apple@cn", "geosite-google@cn", "geosite-microsoft@cn"] and .invert == true)
+                )
+            );
+        def prune_inbound($active):
+            if has("inbound") then
+                if (.inbound | type) == "array" then
+                    ([.inbound[] | select(. as $tag | ($active | index($tag)) != null)]) as $kept
+                    | if ($kept | length) == 0 then empty else .inbound = $kept end
+                elif (.inbound | type) == "string" then
+                    if (.inbound as $tag | ($active | index($tag)) != null) then . else empty end
+                else . end
+            else . end;
         def managed_direct_outbounds($r): [
             {tag:"direct_v6_pref",type:"direct",domain_resolver:{server:$r,strategy:"prefer_ipv6"}},
             {tag:"direct_v4_pref",type:"direct",domain_resolver:{server:$r,strategy:"prefer_ipv4"}},
             {tag:"direct_v4_only",type:"direct",domain_resolver:{server:$r,strategy:"ipv4_only"}},
             {tag:"direct_v6_only",type:"direct",domain_resolver:{server:$r,strategy:"ipv6_only"}}
         ];
-        def managed_rule_set_tags: ["geosite-cn", "geoip-cn"];
+        def managed_rule_set_tags: ["geosite-cn", "geoip-cn", "geosite-apple@cn", "geosite-google@cn", "geosite-microsoft@cn"];
         def is_managed_rule_set:
             ((.tag // "") as $t | (managed_rule_set_tags | index($t)) != null);
         def managed_cn_rule_sets: [
@@ -572,10 +565,46 @@ render_runtime_node_outbound_modes() {
                 format: "binary",
                 url: "https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-cn.srs",
                 http_client: "direct-client"
+            },
+            {
+                tag: "geosite-apple@cn",
+                type: "remote",
+                format: "binary",
+                url: "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-apple@cn.srs",
+                http_client: "direct-client"
+            },
+            {
+                tag: "geosite-google@cn",
+                type: "remote",
+                format: "binary",
+                url: "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-google@cn.srs",
+                http_client: "direct-client"
+            },
+            {
+                tag: "geosite-microsoft@cn",
+                type: "remote",
+                format: "binary",
+                url: "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-microsoft@cn.srs",
+                http_client: "direct-client"
             }
         ];
-        def is_managed_sniff_rule:
-            .action == "sniff" and ((keys - ["action", "timeout", "inbound"]) | length) == 0;
+        def is_managed_sniff_rule($managed_inbounds):
+            .action == "sniff"
+            and ((keys - ["action", "timeout", "inbound"]) | length) == 0
+            and ((.inbound | as_array | length) > 0)
+            and ((((.inbound | as_array) - $managed_inbounds) | length) == 0);
+        def local_server_needed:
+            (.route.default_domain_resolver == "local")
+            or any((.outbounds // [])[]?; (is_managed_outbound_tag(.tag) | not) and .domain_resolver.server? == "local")
+            or any((.route.rules // [])[]?; (is_managed_resolve_rule | not) and (.server? == "local" or .domain_resolver.server? == "local"));
+        def sniff_covers($managed_inbounds):
+            .action == "sniff"
+            and (
+                (has("inbound") | not)
+                or (
+                    (((.inbound | as_array) as $in | (($managed_inbounds - $in) | length) == 0))
+                )
+            );
         def managed_sniff_rules($managed_inbounds):
             if ($managed_inbounds | length) > 0 then
                 [{action: "sniff", inbound: $managed_inbounds}]
@@ -595,25 +624,15 @@ render_runtime_node_outbound_modes() {
             end
         )) as $proxy_outbounds
         | ([$node_specs[] | .inbound[]] | unique) as $managed_inbounds
-        | (if $block_cn_enabled and ($cached_whitelist | length > 0) then
-            [$cached_whitelist[] | select(type == "object")]
-          else
-            []
-          end) as $valid_whitelist
-        | ([$node_specs[] | . as $n |
-            (
-                ($valid_whitelist | map(. + {inbound: $n.inbound, action: (.action // "route"), outbound: $n.outbound}))
-                + (if $block_cn_enabled then
-                    [
-                        {inbound: $n.inbound, ip_is_private: true, action: "reject"},
-                        {inbound: $n.inbound, rule_set: ["geosite-cn", "geoip-cn"], action: "reject"}
-                    ]
-                  else
-                    []
-                  end)
-                + [{inbound: $n.inbound, action: "route", outbound: $n.outbound}]
-            )[]
-        ]) as $managed_node_rules
+        | ([$node_specs[] | select(direct_strategy(.outbound) != null)]) as $direct_nodes
+        | ([$direct_nodes[] | {strategy: direct_strategy(.outbound), inbound: .inbound}]
+           | group_by(.strategy)
+           | map({strategy: .[0].strategy, inbound: ([.[].inbound[]] | unique)})
+           | sort_by(strategy_order(.strategy))) as $direct_groups
+        | ([$direct_groups[].inbound[]] | unique) as $direct_inbounds
+        | ([$managed_inbounds[], $relay_inbounds[], ((.inbounds // [])[]? | .tag? // empty)]
+           | map(select(type == "string" and length > 0))
+           | unique) as $active_inbounds
         | .dns = (.dns // {})
         | if (($has_direct or (($proxy_outbounds | length) > 0)) and $resolver == "local") then
             .dns.servers = (if (.dns.servers | type) == "array" then .dns.servers else [] end)
@@ -631,16 +650,9 @@ render_runtime_node_outbound_modes() {
           elif (.route.default_domain_resolver | type) == "string" and ((.route.default_domain_resolver // "") | length) == 0 then
             del(.route.default_domain_resolver)
           else . end
-        | if has("http_clients") then
-            .http_clients = ((.http_clients // []) | map(select(is_managed_http_client | not)))
-          else . end
         | if $block_cn_enabled then
-            .http_clients = ((.http_clients // []) + managed_http_clients)
-          else
-            if has("http_clients") and ((.http_clients | length) == 0) then
-                del(.http_clients)
-            else . end
-          end
+            .http_clients = (((.http_clients // []) | map(select(is_managed_http_client | not))) + managed_http_clients)
+          else . end
         | if (.route | has("rule_set")) then
             .route.rule_set = ((.route.rule_set // []) | map(select(is_managed_rule_set | not)))
           else . end
@@ -651,15 +663,50 @@ render_runtime_node_outbound_modes() {
                 del(.route.rule_set)
             else . end
           end
-        | (.route.rules // [] | map(select((((( .outbound // "") as $tag | is_managed_route_tag($tag)) or is_managed_block_rule or is_managed_whitelist_rule($managed_inbounds) or is_managed_sniff_rule) | not)))) as $existing_rules
+        | if $block_cn_enabled then .
+          elif (((.route.rule_set // []) | any(.http_client == "direct-client"))
+                or ((.route.default_http_client // "") == "direct-client")) then .
+          else
+            if has("http_clients") then
+                .http_clients = ((.http_clients // []) | map(select(is_managed_http_client | not)))
+                | if (.http_clients | length) == 0 then del(.http_clients) else . end
+            else . end
+          end
+        | (.route.rules // [] | map(select((((( .outbound // "") as $tag | is_managed_route_tag($tag)) or is_managed_block_rule or is_managed_resolve_rule or is_legacy_whitelist_rule) | not)))) as $raw_existing_rules
+        | ($raw_existing_rules | map(prune_inbound($active_inbounds)) | map(select(is_managed_sniff_rule($managed_inbounds) | not))) as $existing_rules
         | .outbounds = ((.outbounds // []) | map(select((((.tag // "") as $tag | is_managed_outbound_tag($tag)) | not))))
         | if $has_direct then .outbounds += managed_direct_outbounds($resolver) else . end
         | .outbounds += $proxy_outbounds
+        | if ((($managed_inbounds | length) == 0) and (local_server_needed | not)
+              and ((.dns.servers | type) == "array")) then
+            .dns.servers = [.dns.servers[] | select((.tag == "local" and .type == "local") | not)]
+            | if (.dns.servers | length) == 0 then del(.dns.servers) else . end
+          else . end
         | .route.rules = (
-            (if any($existing_rules[]; .action == "sniff") then [] else managed_sniff_rules($managed_inbounds) end) as $sniff_rules
+            (if any($existing_rules[]; sniff_covers($managed_inbounds)) then [] else managed_sniff_rules($managed_inbounds) end) as $sniff_rules
             | ([$existing_rules[] | select(is_broad_direct_rule($managed_inbounds))]) as $fallback_rules
             | ([$existing_rules[] | select(is_broad_direct_rule($managed_inbounds) | not)]) as $custom_rules
-            | $sniff_rules + $custom_rules + $managed_node_rules + $fallback_rules
+            | (if $block_cn_enabled then
+                [$direct_groups[] | {action: "resolve", server: $resolver, strategy: .strategy, inbound: .inbound}]
+              else [] end) as $resolve_rules
+            | (if $block_cn_enabled and (($direct_inbounds | length) > 0) then
+                [
+                    {inbound: $direct_inbounds, ip_is_private: true, action: "reject"},
+                    {inbound: $direct_inbounds, rule_set: ["geoip-cn"], action: "reject"},
+                    {
+                        type: "logical",
+                        mode: "and",
+                        rules: [
+                            {inbound: $direct_inbounds},
+                            {rule_set: ["geosite-cn"]},
+                            {rule_set: ["geosite-apple@cn", "geosite-google@cn", "geosite-microsoft@cn"], invert: true}
+                        ],
+                        action: "reject"
+                    }
+                ]
+              else [] end) as $block_rules
+            | ([$node_specs[] | {inbound: .inbound, action: "route", outbound: .outbound}]) as $node_routes
+            | $sniff_rules + $custom_rules + $resolve_rules + $block_rules + $node_routes + $fallback_rules
           )
     ' "$source_config" >"$output" || {
         rm -f "$output"
@@ -757,6 +804,7 @@ sync_runtime_node_outbound_modes_unlocked() {
         return 1
     fi
     upgrade_legacy_node_outbound_metadata "$config_dir"
+    block_cn_cleanup_legacy_whitelist
     return 0
 }
 

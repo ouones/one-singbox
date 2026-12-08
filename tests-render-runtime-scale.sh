@@ -53,7 +53,7 @@ exec "$real_jq" "\$@"
 JQWRAP
 chmod +x "$jq_wrap_dir/jq"
 
-# 1. Mixed multi-node semantic equivalence (block-cn on & off, whitelist array, custom rules, relay isolation, override_meta)
+# 1. Mixed multi-node semantic equivalence (block-cn on & off, official @cn rule sets, custom rules, relay isolation, override_meta)
 : >"$is_core_dir/.block-cn-enabled"
 cat >"$is_core_dir/.cn-whitelist.json" <<'EOF'
 [
@@ -149,23 +149,31 @@ jq -e '.outbounds | any(.tag == "block") | not' "$is_config_json" >/dev/null || 
 jq -e '.outbounds | any(.tag == "managed_node_ss_node-ss-legacy_json" and .server == "198.51.100.10" and (.domain_resolver | not))' "$is_config_json" >/dev/null || fail "IP-based SS outbound should not inject domain_resolver"
 jq -e '.outbounds | any(.tag == "managed_node_vless_node-vless_json" and .server == "up.example.com" and .domain_resolver.server == "custom-dns")' "$is_config_json" >/dev/null || fail "domain-based VLESS outbound must inject domain_resolver"
 jq -e '.http_clients | any(.tag == "custom-client") and any(.tag == "direct-client")' "$is_config_json" >/dev/null || fail "custom and managed http_clients must coexist"
-jq -e '.route.rule_set | any(.tag == "custom-rules") and any(.tag == "geosite-cn") and any(.tag == "geoip-cn")' "$is_config_json" >/dev/null || fail "custom and managed rule_sets must coexist"
+jq -e '.route.rule_set | any(.tag == "custom-rules")' "$is_config_json" >/dev/null || fail "custom rule_set must be preserved"
+jq -e '[.route.rule_set[] | select(.tag != "custom-rules") | .tag] | sort == ["geoip-cn","geosite-apple@cn","geosite-cn","geosite-google@cn","geosite-microsoft@cn"]' "$is_config_json" >/dev/null || fail "five managed rule_sets must coexist with the custom rule_set"
+[[ ! -e "$is_core_dir/.cn-whitelist.json" ]] || fail "legacy cn whitelist cache must be removed on sync"
 jq -e '([.route.rules[0].inbound[]] | sort) == ["node-direct.json","node-legacy.json","node-vless.json","ss-in-a","ss-in-b"]' "$is_config_json" >/dev/null || fail "sniff rule must include all managed inbound tags only"
 jq -e '.route.rules | any(.inbound // [] | any(. == "relay-20001.json" or . == "dynamic-port-12345-link.json")) | not' "$is_config_json" >/dev/null || fail "relay and dynamic-port-link must never appear in route.rules"
 
-# Verify per-node block ordering for SS node (2 whitelist -> private reject -> cn reject -> default route)
+# Verify unified protection ordering: custom rules -> grouped resolve -> reject -> node routes -> fallbacks
 jq -e '
     ([.route.rules[] | .outbound == "special-out"] | index(true)) as $custom1
     | ([.route.rules[] | .domain == ["after-fallback.example"]] | index(true)) as $custom2
-    | ([.route.rules[] | .inbound == ["ss-in-a","ss-in-b"] and .domain == ["connectivitycheck.gstatic.com"] and .outbound == "managed_node_ss_node-ss-legacy_json"] | index(true)) as $wl1
-    | ([.route.rules[] | .inbound == ["ss-in-a","ss-in-b"] and .domain_suffix == ["download.windowsupdate.com"] and .outbound == "managed_node_ss_node-ss-legacy_json"] | index(true)) as $wl2
-    | ([.route.rules[] | .inbound == ["ss-in-a","ss-in-b"] and .ip_is_private == true and .action == "reject"] | index(true)) as $priv
-    | ([.route.rules[] | .inbound == ["ss-in-a","ss-in-b"] and .rule_set == ["geosite-cn","geoip-cn"] and .action == "reject"] | index(true)) as $cn
+    | ([.route.rules[] | .action == "resolve" and .server == "custom-dns" and .strategy == "prefer_ipv4" and .inbound == ["node-legacy.json"]] | index(true)) as $resolve4
+    | ([.route.rules[] | .action == "resolve" and .server == "custom-dns" and .strategy == "prefer_ipv6" and .inbound == ["node-direct.json"]] | index(true)) as $resolve6
+    | ([.route.rules[] | .ip_is_private == true and .inbound == ["node-direct.json","node-legacy.json"]] | index(true)) as $priv
+    | ([.route.rules[] | .rule_set == ["geoip-cn"] and .inbound == ["node-direct.json","node-legacy.json"]] | index(true)) as $cn
+    | ([.route.rules[] | .type == "logical" and (has("inbound") | not) and any(.rules[]; .inbound == ["node-direct.json","node-legacy.json"])] | index(true)) as $logical
+    | ([.route.rules[] | .inbound == ["node-direct.json"] and .outbound == "direct_v6_pref"] | index(true)) as $route_v6
+    | ([.route.rules[] | .inbound == ["node-legacy.json"] and .outbound == "direct_v4_pref"] | index(true)) as $route_v4
     | ([.route.rules[] | .inbound == ["ss-in-a","ss-in-b"] and .outbound == "managed_node_ss_node-ss-legacy_json" and .domain == null and .domain_suffix == null and .ip_is_private == null and .rule_set == null] | index(true)) as $def
-    | ([.route.rules[] | .inbound == ["node-direct.json","unmanaged-in"] and .outbound == "direct"] | index(true)) as $fb1
+    | ([.route.rules[] | .inbound == ["node-direct.json"] and .outbound == "direct" and .domain == null] | index(true)) as $fb1
     | ([.route.rules[] | .inbound == null and .outbound == "direct"] | index(true)) as $fb2
-    | ($custom1 < $custom2) and ($custom2 < $wl1) and ($wl1 < $wl2) and ($wl2 < $priv) and ($priv < $cn) and ($cn < $def) and ($def < $fb1) and ($fb1 < $fb2)
-' "$is_config_json" >/dev/null || fail "per-node rule block ordering violated: $(jq -c '.route.rules' "$is_config_json")"
+    | ($custom1 < $custom2) and ($custom2 < $resolve4) and ($resolve4 < $resolve6)
+      and ($resolve6 < $priv) and ($priv < $cn) and ($cn < $logical)
+      and ($logical < $route_v6) and ($route_v6 < $route_v4)
+      and ($route_v4 < $def) and ($def < $fb1) and ($fb1 < $fb2)
+' "$is_config_json" >/dev/null || fail "unified block-cn rule ordering violated: $(jq -c '.route.rules' "$is_config_json")"
 
 # Idempotency check
 cp "$is_config_json" "$case_dir/config.synced"
@@ -175,7 +183,8 @@ cmp -s "$case_dir/config.synced" "$is_config_json" || fail "repeated sync must b
 # Disable block-cn and verify cleanup while preserving custom rules and sniffing
 rm -f "$is_core_dir/.block-cn-enabled"
 sync_runtime_node_outbound_modes "$is_config_json" "$is_config_json" "$is_conf_dir" 0 || fail "disable sync failed"
-jq -e '.route.rules | any(.action == "reject" or (.domain // [] | any(. == "connectivitycheck.gstatic.com"))) | not' "$is_config_json" >/dev/null || fail "block-cn rules must be stripped when disabled"
+jq -e '.route.rules | any(.action == "reject" or .type == "logical" or (.action == "resolve" and .server != null) or .rule_set == ["geoip-cn"]) | not' "$is_config_json" >/dev/null || fail "block-cn rules must be stripped when disabled"
+jq -e '[.route.rule_set[]?.tag | select(. == "geosite-cn" or . == "geoip-cn" or . == "geosite-apple@cn" or . == "geosite-google@cn" or . == "geosite-microsoft@cn")] | length == 0' "$is_config_json" >/dev/null || fail "managed rule_sets must be removed when disabled"
 jq -e '.route.rules | any(.action == "sniff")' "$is_config_json" >/dev/null || fail "always-on sniffing must remain when block-cn disabled"
 jq -e '.http_clients | any(.tag == "direct-client") | not' "$is_config_json" >/dev/null || fail "managed direct-client must be removed when disabled"
 jq -e '.http_clients | any(.tag == "custom-client")' "$is_config_json" >/dev/null || fail "custom http_client must remain when disabled"

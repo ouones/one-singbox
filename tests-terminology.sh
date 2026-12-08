@@ -69,7 +69,7 @@ if legacy=$(grep -n '中转' "$repo_root/assets/readme/source/imagegen-prompts.m
     fail "capabilities prompt still contains the deprecated term: $legacy"
 fi
 
-technical_doc="$repo_root/docs/adr/0002-node-default-outbound-and-block-cn.md"
+technical_doc="$repo_root/docs/adr/0004-block-cn-official-at-cn-and-direct-only-scope.md"
 first_term=$(grep -nE '端口转发|端口中转' "$technical_doc" | head -n 1)
 [[ $first_term == *'端口转发（Relay）'* ]] || fail "technical document must introduce 端口转发（Relay） first: $first_term"
 [[ $(grep -c '端口转发（Relay）' "$technical_doc") == 1 ]] || fail 'technical document must use Relay only at the first mention'
