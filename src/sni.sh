@@ -306,9 +306,12 @@ sni_pick_random() {
 
 # TLS 1.3 + ALPN h2 handshake detail.
 # Prints "ok <rtt_ms>", "tls13-fail", or "h2-fail" so callers can report the
-# exact failure stage. Covers classic and -brief style OpenSSL protocol lines.
+# exact failure stage. Covers classic and -brief style OpenSSL protocol lines as
+# well as the "New, TLSv1.3, Cipher is ..." / "Reused, TLSv1.3, ..." handshake
+# summary lines that OpenSSL 3.0.x prints when stdin hits EOF before the
+# post-handshake NewSessionTicket, which suppresses the whole SSL-Session block.
 sni_probe_tls13_h2_detail() {
-    local host=$1 start end output
+    local host=$1 start end output nl=$'\n'
     [[ $host ]] || return 1
     start=$(_sni_now_ms)
     if ! output=$(
@@ -320,7 +323,8 @@ sni_probe_tls13_h2_detail() {
         return 0
     fi
     end=$(_sni_now_ms)
-    [[ $output =~ Protocol([[:space:]]+version)?[[:space:]]*:?[[:space:]]*TLSv1\.3 ]] || {
+    [[ $output =~ Protocol([[:space:]]+version)?[[:space:]]*:?[[:space:]]*TLSv1\.3 ||
+        $output =~ (^|$nl)(New|Reused),[[:space:]]*TLSv1\.3, ]] || {
         printf 'tls13-fail\n'
         return 0
     }

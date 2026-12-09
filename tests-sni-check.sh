@@ -128,6 +128,26 @@ case ${TEST_TLS_MODE:-ok} in
   ok-nul)
     printf 'Protocol  : TLSv1.3\nALPN protocol: h2\n\0\0\004\0\0\0\0\0\0\n'
     ;;
+  tls13-summary-new)
+    # OpenSSL 3.0.x with </dev/null: no SSL-Session block, only the handshake summary.
+    printf 'New, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384\nALPN protocol: h2\n'
+    ;;
+  tls13-summary-reused)
+    printf 'Reused, TLSv1.3, Cipher is TLS_AES_128_GCM_SHA256\nALPN protocol: h2\n'
+    ;;
+  tls12-summary)
+    printf 'New, TLSv1.2, Cipher is ECDHE-RSA-AES128-GCM-SHA256\nALPN protocol: h2\n'
+    ;;
+  tls13-summary-no-alpn)
+    printf 'New, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384\n'
+    ;;
+  tls13-summary-none)
+    printf 'New, (NONE), Cipher is (NONE)\nALPN protocol: h2\n'
+    ;;
+  tls13-summary-midline)
+    # A summary fragment in the middle of a line must not count as TLSv1.3.
+    printf 'Protocol  : TLSv1.2\nnote New, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384\nALPN protocol: h2\n'
+    ;;
   fail-with-tls13)
     printf 'Protocol  : TLSv1.3\nALPN protocol: h2\n'
     exit 1
@@ -601,6 +621,18 @@ run_case pass-nul-bytes 'example.com' 0 0 '' \
   TEST_GLOBALPING_MODE=ok TEST_IP_COUNTRY=US TEST_TLS_MODE=ok-nul TEST_EXPECT_POLLS=1 TEST_EXPECT_IPINFO=1 TEST_ALL_FOUR_PASS=1
 run_case risk-tls-nonzero-with-output 'example.com' 1 0 'TLSv1.3 握手失败' \
   TEST_GLOBALPING_MODE=ok TEST_IP_COUNTRY=US TEST_TLS_MODE=fail-with-tls13 TEST_EXPECT_POLLS=1 TEST_EXPECT_IPINFO=1
+run_case tls13-summary-new 'example.com' 0 0 '' \
+  TEST_GLOBALPING_MODE=ok TEST_IP_COUNTRY=US TEST_TLS_MODE=tls13-summary-new TEST_EXPECT_POLLS=1 TEST_EXPECT_IPINFO=1 TEST_ALL_FOUR_PASS=1
+run_case tls13-summary-reused 'example.com' 0 0 '' \
+  TEST_GLOBALPING_MODE=ok TEST_IP_COUNTRY=US TEST_TLS_MODE=tls13-summary-reused TEST_EXPECT_POLLS=1 TEST_EXPECT_IPINFO=1 TEST_ALL_FOUR_PASS=1
+run_case tls12-summary 'example.com' 1 0 'TLSv1.3 握手失败' \
+  TEST_GLOBALPING_MODE=ok TEST_IP_COUNTRY=US TEST_TLS_MODE=tls12-summary TEST_EXPECT_POLLS=1 TEST_EXPECT_IPINFO=1
+run_case tls13-summary-no-alpn 'example.com' 1 0 'ALPN 未协商 h2' \
+  TEST_GLOBALPING_MODE=ok TEST_IP_COUNTRY=US TEST_TLS_MODE=tls13-summary-no-alpn TEST_EXPECT_POLLS=1 TEST_EXPECT_IPINFO=1
+run_case tls13-summary-none 'example.com' 1 0 'TLSv1.3 握手失败' \
+  TEST_GLOBALPING_MODE=ok TEST_IP_COUNTRY=US TEST_TLS_MODE=tls13-summary-none TEST_EXPECT_POLLS=1 TEST_EXPECT_IPINFO=1
+run_case tls13-summary-midline 'example.com' 1 0 'TLSv1.3 握手失败' \
+  TEST_GLOBALPING_MODE=ok TEST_IP_COUNTRY=US TEST_TLS_MODE=tls13-summary-midline TEST_EXPECT_POLLS=1 TEST_EXPECT_IPINFO=1
 
 run_case auto-ok '' 0 0 '' \
   TEST_IP_COUNTRY=US TEST_GLOBALPING_MODE=ok
