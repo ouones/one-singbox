@@ -113,7 +113,7 @@ run_bbr_confirmation_case() {
 
     for input in y Y n N '' 0 no 'Y '; do
         rm -f "$TEST_BBR_EFFECT"
-        output=$(printf '5\n1\n%s\n0\nq\n' "$input" | PATH="$case_dir/bin:$PATH" bash "$entry" 2>&1)
+        output=$(printf '5\n1\n%s\n0\n0\n' "$input" | PATH="$case_dir/bin:$PATH" bash "$entry" 2>&1)
         [[ $output == *'操作对象：系统内核拥塞控制（BBR）'* ]] || fail "BBR input '$input' did not identify BBR: $output"
         [[ $output == *'主要影响：修改 /etc/sysctl.conf 中的拥塞控制与队列设置'* ]] || fail "BBR input '$input' did not explain impact: $output"
         [[ $output == *'是否重启核心：否'* ]] || fail "BBR input '$input' did not state no restart: $output"
@@ -143,15 +143,15 @@ run_dns_confirmation_case() {
             : >"$SERVICE_LOG"
             if [[ $branch == custom ]]; then
                 if [[ $answer == y ]]; then
-                    input=$(printf '5\n2\n%s\n%s\n%s\n\n0\nq\n' "$choice" "$address" "$answer")
+                    input=$(printf '5\n2\n%s\n%s\n%s\n\n0\n0\n' "$choice" "$address" "$answer")
                 else
-                    input=$(printf '5\n2\n%s\n%s\n%s\n0\n0\nq\n' "$choice" "$address" "$answer")
+                    input=$(printf '5\n2\n%s\n%s\n%s\n0\n0\n0\n' "$choice" "$address" "$answer")
                 fi
             else
                 if [[ $answer == y ]]; then
-                    input=$(printf '5\n2\n%s\n%s\n\n0\nq\n' "$choice" "$answer")
+                    input=$(printf '5\n2\n%s\n%s\n\n0\n0\n' "$choice" "$answer")
                 else
-                    input=$(printf '5\n2\n%s\n%s\n0\n0\nq\n' "$choice" "$answer")
+                    input=$(printf '5\n2\n%s\n%s\n0\n0\n0\n' "$choice" "$answer")
                 fi
             fi
             output=$(printf '%s' "$input" | PATH="$case_dir/bin:$PATH" bash "$entry" 2>&1)
@@ -190,7 +190,7 @@ run_block_cn_confirmation_case() {
             : >"$SERVICE_LOG"
             printf '%s\n' '{"dns":{},"route":{"rules":[]},"outbounds":[{"tag":"direct","type":"direct"}]}' >"$case_dir/root/etc/sing-box/config.json"
             if [[ $initial == enabled ]]; then : >"$marker"; else rm -f "$marker"; fi
-            output=$(printf '5\n4\n%s\n0\nq\n' "$answer" | PATH="$case_dir/bin:$PATH" bash "$entry" 2>&1)
+            output=$(printf '5\n4\n%s\n0\n0\n' "$answer" | PATH="$case_dir/bin:$PATH" bash "$entry" 2>&1)
             [[ $output == *"操作对象：$object"* ]] || fail "block-cn $action/$answer did not identify target: $output"
             [[ $output == *"主要影响：$impact"* ]] || fail "block-cn $action/$answer did not explain impact: $output"
             [[ $output == *'是否重启核心：是'* ]] || fail "block-cn $action/$answer did not state restart: $output"
@@ -272,7 +272,7 @@ run_service_confirmation_case() {
     printf 'active\n' >"$TEST_STATE_FILE"
 
     : >"$SERVICE_LOG"
-    output=$(printf '3\n2\n\n0\nq\n' | PATH="$case_dir/bin:$PATH" bash "$entry" 2>&1)
+    output=$(printf '3\n2\n\n0\n0\n' | PATH="$case_dir/bin:$PATH" bash "$entry" 2>&1)
     [[ $output != *'系统影响确认'* ]] || fail "start must not require confirmation: $output"
     grep -Fq 'start sing-box' "$SERVICE_LOG" || fail 'start did not invoke systemctl start'
 
@@ -280,7 +280,7 @@ run_service_confirmation_case() {
         IFS='|' read -r choice action object impact restart <<<"$spec"
         for answer in y n; do
             : >"$SERVICE_LOG"
-            output=$(printf '3\n%s\n%s\n0\nq\n' "$choice" "$answer" | PATH="$case_dir/bin:$PATH" bash "$entry" 2>&1)
+            output=$(printf '3\n%s\n%s\n0\n0\n' "$choice" "$answer" | PATH="$case_dir/bin:$PATH" bash "$entry" 2>&1)
             [[ $output == *"操作对象：$object"* ]] || fail "service $action/$answer did not identify action: $output"
             [[ $output == *"主要影响：$impact"* ]] || fail "service $action/$answer did not explain impact: $output"
             [[ $output == *"是否重启核心：$restart"* ]] || fail "service $action/$answer did not state restart impact: $output"

@@ -90,18 +90,18 @@ run_action_result_case() {
 
     case $result in
     success)
-        output=$(printf '2\n1\n12000\n203.0.113.10\n20000\n\n\n0\nq\n' | PATH="$case_dir/bin:$PATH" bash "$entry" 2>&1)
+        output=$(printf '2\n1\n12000\n203.0.113.10\n20000\n\n\n0\n0\n' | PATH="$case_dir/bin:$PATH" bash "$entry" 2>&1)
         status=$?
         expected='端口转发配置添加成功!'
         ;;
     failure)
-        output=$(printf '2\n1\n12000\n203.0.113.10\n20000\n\n\n0\nq\n' | FAKE_CORE_CHECK_FAIL=1 PATH="$case_dir/bin:$PATH" bash "$entry" 2>&1)
+        output=$(printf '2\n1\n12000\n203.0.113.10\n20000\n\n\n0\n0\n' | FAKE_CORE_CHECK_FAIL=1 PATH="$case_dir/bin:$PATH" bash "$entry" 2>&1)
         status=$?
         expected='端口转发配置校验失败'
         ;;
     cancel)
         printf '%s\n' '{"inbounds":[{"tag":"relay-10000.json","type":"direct","listen_port":10000,"override_address":"203.0.113.10","override_port":20000}]}' >"$case_dir/root/etc/sing-box/conf/relay-10000.json"
-        output=$(printf '2\n4\n1\nn\n0\nq\n' | PATH="$case_dir/bin:$PATH" bash "$entry" 2>&1)
+        output=$(printf '2\n4\n1\nn\n0\n0\n' | PATH="$case_dir/bin:$PATH" bash "$entry" 2>&1)
         status=$?
         expected='已取消删除端口转发'
         ;;
@@ -133,7 +133,7 @@ run_update_no_change_case() {
     : >"$SERVICE_LOG"
     : >"$WGET_LOG"
 
-    output=$(printf '4\n1\ny\n\n0\nq\n' | FAKE_CORE_VER=1.50.0 FAKE_LATEST_VER=v1.50.0 PATH="$case_dir/bin:$PATH" bash "$entry" 2>&1)
+    output=$(printf '4\n1\ny\n\n0\n0\n' | FAKE_CORE_VER=1.50.0 FAKE_LATEST_VER=v1.50.0 PATH="$case_dir/bin:$PATH" bash "$entry" 2>&1)
     status=$?
     [[ $status == 0 ]] || fail "update menu did not resume after no change: status=$status output=$output"
     [[ $output == *'当前已经是最新版本了'* ]] || fail "no-change reason is not visible: $output"
@@ -185,7 +185,7 @@ run_status_color_case() {
         'unknown|状态读取失败|\e[31m'; do
         IFS='|' read -r test_state expected_text expected_color <<<"$spec"
         printf -v expected_color '%b' "$expected_color"
-        output=$(printf '3\n1\n\n0\nq\n' | TEST_SERVICE_STATE="$test_state" PATH="$case_dir/bin:$PATH" bash "$entry" 2>&1)
+        output=$(printf '3\n1\n\n0\n0\n' | TEST_SERVICE_STATE="$test_state" PATH="$case_dir/bin:$PATH" bash "$entry" 2>&1)
         status=$?
         [[ $status == 0 ]] || fail "service menu did not resume after status ($test_state): status=$status output=$output"
         [[ $output == *"$expected_text"* ]] || fail "status not text-readable ($test_state): $output"
@@ -208,7 +208,7 @@ run_information_page_case() {
         cat >"$case_dir/root/etc/sing-box/conf/Shadowsocks-21000.json" <<'JSON'
 {"inbounds":[{"tag":"Shadowsocks-21000.json","type":"shadowsocks","listen":"::","listen_port":21000,"method":"aes-128-gcm","password":"secret"}]}
 JSON
-        output=$(printf '1\n3\n\n0\nq\n' | PATH="$case_dir/bin:$PATH" bash -c '
+        output=$(printf '1\n3\n\n0\n0\n' | PATH="$case_dir/bin:$PATH" bash -c '
             is_dont_get_ip=1 ip=203.0.113.10
             export is_dont_get_ip ip
             bash "$1"
@@ -219,14 +219,14 @@ JSON
         parent_count=2
         ;;
     help)
-        output=$(printf '6\n\nq\n' | PATH="$case_dir/bin:$PATH" bash "$entry" 2>&1)
+        output=$(printf '6\n\n0\n' | PATH="$case_dir/bin:$PATH" bash "$entry" 2>&1)
         status=$?
         first_prompt='------------- one-singbox script'
         information='问题反馈:'
         parent_count=2
         ;;
     about)
-        output=$(printf '7\n\nq\n' | PATH="$case_dir/bin:$PATH" bash "$entry" 2>&1)
+        output=$(printf '7\n\n0\n' | PATH="$case_dir/bin:$PATH" bash "$entry" 2>&1)
         status=$?
         first_prompt='------------- one-singbox script'
         information='项目源码:'

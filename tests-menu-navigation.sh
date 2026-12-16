@@ -102,14 +102,16 @@ set -o pipefail
 fail() { echo "FAIL(main-menu-nav): $*" >&2; exit 1; }
 load_case_core "$CASE_DIR"
 
-output=$(printf '\n0\nq\n' | is_main_menu 2>&1) || fail 'q exits the main menu successfully'
-[[ $(grep -Fc '已在主菜单' <<<"$output") == 2 ]] || fail "Enter and 0 both explain that the main menu has no parent: $output"
-[[ $(grep -Fc 'q 退出' <<<"$output") == 3 ]] || fail "every main menu prompt names q as the exit command: $output"
-[[ $(grep -Fc 'one-singbox script' <<<"$output") == 3 ]] || fail "Enter and 0 redraw the complete main menu: $output"
+output=$(printf '\nq\nQ\n0\n' | is_main_menu 2>&1) || fail '0 exits the main menu successfully'
+[[ $(grep -Fc '已在主菜单' <<<"$output") == 1 ]] || fail "Enter explains that the main menu has no parent: $output"
+[[ $(grep -Fc '输入无效' <<<"$output") == 2 ]] || fail "q and Q are rejected in the main menu: $output"
+[[ $(grep -Fc '0) 退出' <<<"$output") == 4 ]] || fail "every main menu list shows 0) 退出: $output"
+[[ $(grep -Fc '0 退出' <<<"$output") == 4 ]] || fail "every main menu prompt names 0 as the exit command: $output"
+[[ $(grep -Fc 'one-singbox script' <<<"$output") == 2 ]] || fail "Enter redraws the complete main menu and 0 exits cleanly: $output"
 [[ $output != *'0) 返回上级'* ]] || fail "the main menu must not show a parent return item: $output"
 
-output=$(printf 'Q\n' | is_main_menu 2>&1) || fail 'uppercase Q exits the main menu'
-[[ $(grep -Fc 'one-singbox script' <<<"$output") == 1 ]] || fail "Q exits without another redraw: $output"
+output=$(printf '0\n' | is_main_menu 2>&1) || fail '0 exits the main menu immediately'
+[[ $(grep -Fc 'one-singbox script' <<<"$output") == 1 ]] || fail "0 exits without another redraw: $output"
 CASE
 }
 
@@ -514,12 +516,12 @@ load_case_core "$CASE_DIR"
 [[ ${mainmenu[7]} == '卸载' ]] || fail "home uninstall label is clear: ${mainmenu[7]}"
 
 case $MENU_CHOICE in
-1) input=$'1\n0\nq\n' ;;
-2) input=$'2\n0\nq\n' ;;
-3) input=$'3\n0\nq\n' ;;
-4) input=$'4\n0\nq\n' ;;
-5) input=$'5\n0\nq\n' ;;
-6) input=$'1\n\n0\nq\n' ;;
+1) input=$'1\n0\n0\n' ;;
+2) input=$'2\n0\n0\n' ;;
+3) input=$'3\n0\n0\n' ;;
+4) input=$'4\n0\n0\n' ;;
+5) input=$'5\n0\n0\n' ;;
+6) input=$'1\n\n0\n0\n' ;;
 esac
 output=$(printf '%s' "$input" | is_main_menu 2>&1)
 [[ ${mainmenu[2]} == '内核管理' && ${mainmenu[3]} == '更新' ]] || fail "home labels distinguish kernel management and updates: ${mainmenu[*]}"
@@ -528,7 +530,7 @@ if [[ $MENU_CHOICE == 2 ]]; then
     [[ $output == *'请选择端口转发操作'* ]] || fail "home choice 2 still opens relay management: $output"
 fi
 [[ $output != *'443 SNI 前置'* ]] || fail "home must not offer Nginx frontend management: $output"
-[[ $output == *'q 退出'* ]] || fail "home clearly explains that q exits: $output"
+[[ $output == *'0 退出'* ]] || fail "home clearly explains that 0 exits: $output"
 [[ $output != *'回车退出'* ]] || fail "home no longer exits on Enter: $output"
 [[ $(grep -o 'one-singbox script' <<<"$output" | wc -l) == 2 ]] || fail "returning from a child menu goes back to home: $output"
 if [[ $MENU_CHOICE == 6 ]]; then
@@ -621,7 +623,7 @@ set -o pipefail
 fail() { echo "FAIL(interactive-help): $*" >&2; exit 1; }
 load_case_core "$CASE_DIR"
 
-output=$(printf '6\n\nq\n' | is_main_menu 2>&1)
+output=$(printf '6\n\n0\n' | is_main_menu 2>&1)
 [[ $output == *'命令行帮助'* ]] || fail "interactive help identifies itself as command-line help: $output"
 [[ $output == *'Usage: sing-box [options]'* ]] || fail "interactive help still shows command usage: $output"
 CASE

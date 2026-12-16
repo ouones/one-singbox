@@ -99,7 +99,7 @@ is_caddy=1
 is_systemd=
 is_openrc=
 
-printf '8\n2\nYES\n\nq\n' | is_main_menu >"$case_dir/output" 2>&1
+printf '8\n2\nYES\n\n0\n' | is_main_menu >"$case_dir/output" 2>&1
 status=$?
 output=$(cat "$case_dir/output")
 [[ $status == 0 ]] || { echo "FAIL: finished uninstall must end the session with success: status=$status $output" >&2; exit 1; }

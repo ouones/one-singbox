@@ -105,11 +105,10 @@ JSON
                 is_sh_ver=test
                 source "$1/sh/src/core.sh"
                 is_main_menu
-            ' _ "$case_dir" <<<$'1\n4\n1\n'"$input"$'\n0\nq\n' 2>&1
+            ' _ "$case_dir" <<<$'1\n4\n1\n'"$input"$'\n0\n0\n' 2>&1
         )
         [[ $output == *'node.json'* ]] || fail "input '$input' did not identify the node config file: $output"
-        [[ $output == *'删除范围包括该节点的配置、关联元数据和运行时路由，不影响其他节点'* ]] || fail "input '$input' did not explain the node deletion scope: $output"
-        [[ $output == *'删除后将重启 sing-box'* ]] || fail "input '$input' did not explain the core restart: $output"
+        [[ $output == *'确认删除节点“node.json”（将重启 sing-box）'* ]] || fail "input '$input' did not show concise node deletion confirmation: $output"
         if [[ $input == y || $input == Y ]]; then
             [[ ! -e $case_dir/conf/node.json ]] || fail "input '$input' did not execute node deletion: $output"
             grep -Fq 'restart sing-box' "$SERVICE_LOG" || fail "input '$input' did not restart sing-box: $(cat "$SERVICE_LOG")"
@@ -146,7 +145,7 @@ run_relay_delete_confirmation_matrix() {
                 is_sh_ver=test
                 source "$1/sh/src/core.sh"
                 is_main_menu
-            ' _ "$case_dir" <<<$'2\n4\n1\n'"$input"$'\n0\nq\n' 2>&1
+            ' _ "$case_dir" <<<$'2\n4\n1\n'"$input"$'\n0\n0\n' 2>&1
         )
         [[ $output == *'监听端口 10000'* && $output == *'203.0.113.10:20000'* ]] || fail "input '$input' did not identify the forwarding rule: $output"
         [[ $output == *'删除范围包括配置文件'* && $output == *'不影响其他端口转发'* && $output == *'重启 sing-box'* ]] || fail "input '$input' did not explain the forwarding deletion scope: $output"
@@ -198,7 +197,7 @@ run_uninstall_confirmation_matrix() {
                 log_limit_remove() { printf "logs\n" >>"$CASE_DIR/uninstall-effects"; }
                 load() { [[ $1 == log.sh ]] && return 0; . "$is_sh_dir/src/$1"; }
                 is_main_menu
-            ' <<<$'8\n2\n'"$input"$'\nq\n' 2>&1
+            ' <<<$'8\n2\n'"$input"$'\n0\n' 2>&1
         )
         [[ $output == *'sing-box 程序、服务和配置'* && $output == *'日志维护服务及日志'* && $output == *'one-singbox 程序、脚本和快捷命令'* ]] || fail "input '$input' did not explain the core/script removal scope: $output"
         [[ $output == *'Caddy 服务、程序及整个 /etc/caddy 安装和配置目录'* ]] || fail "input '$input' did not explain the Caddy removal scope: $output"
@@ -250,7 +249,7 @@ printf "RELOADED_PANEL\n"' "$case_dir/reinstall/sing-box" "$case_dir/reinstall/s
                 is_openrc=
                 touch "$is_core_dir/qrcode-dependency-checked"
                 is_main_menu
-            ' <<<$'5\n5\n'"$input"$'\n0\nq\n' 2>&1
+            ' <<<$'5\n5\n'"$input"$'\n0\n0\n' 2>&1
         )
         [[ $output == *'sing-box 程序、服务和配置'* && $output == *'日志维护服务及日志'* && $output == *'one-singbox 程序、脚本和快捷命令'* ]] || fail "input '$input' did not explain the reinstall removal scope: $output"
         [[ $output == *'Caddy 未安装，不涉及 Caddy 删除'* ]] || fail "input '$input' did not explain the Caddy scope: $output"

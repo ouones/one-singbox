@@ -824,7 +824,7 @@ sni_check_auto() {
 }
 
 # TTY no-argument flow: show the grouped ranking, then quad-check the chosen
-# number, the default #1, or any custom domain until q/0 exits.
+# number, the default #1, or any custom domain until 0 exits.
 sni_check_interactive() {
     local choice domain
     _sni_prepare_ranked_candidates
@@ -834,11 +834,11 @@ sni_check_interactive() {
     fi
     sni_render_ranked_candidates
     while :; do
-        printf '\n请输入编号（回车默认 1），或直接输入自定义域名（q/0 退出）: '
+        printf '\n请输入编号（回车默认 1），或直接输入自定义域名（0 退出）: '
         form_read -r choice || return 1
         case $choice in
         '') choice=1 ;;
-        q | Q | 0) return 0 ;;
+        0) return 0 ;;
         esac
         if [[ $choice =~ ^[1-9][0-9]*$ ]]; then
             if ((10#$choice > ${#_sni_rank_domains[@]})); then

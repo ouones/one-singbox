@@ -160,7 +160,7 @@ menu_case=$(setup_entry_fixture menu-dns 0)
 menu_entry="$menu_case/root/etc/sing-box/sh/sing-box.sh"
 menu_log="$menu_case/service.log"
 : >"$menu_log"
-menu_out=$(printf '5\n2\n1\ny\n\n0\nq\n' | FAIL_UNIT=sing-box SERVICE_LOG="$menu_log" PATH="$menu_case/bin:$PATH" bash "$menu_entry" 2>&1)
+menu_out=$(printf '5\n2\n1\ny\n\n0\n0\n' | FAIL_UNIT=sing-box SERVICE_LOG="$menu_log" PATH="$menu_case/bin:$PATH" bash "$menu_entry" 2>&1)
 menu_rc=$?
 [[ $menu_rc == 0 ]] || fail "menu-dns: parent menu should resume cleanly after pause (rc=$menu_rc): $menu_out"
 [[ $menu_out == *'服务重启失败'* ]] || fail "menu-dns: interactive DNS write did not surface restart failure: $menu_out"
