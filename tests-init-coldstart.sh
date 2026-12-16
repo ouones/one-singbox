@@ -203,7 +203,7 @@ out=$(run_case_env "$case_caddy" 1 status 2>&1) || fail "entry status failed: $o
 [[ $(grep -c '^version$' "$case_caddy/core.log") -eq 1 ]] || fail "entry status must query sing-box version exactly once: $(<"$case_caddy/core.log")"
 ! grep -Fq 'list-units' "$case_caddy/sys.log" || fail "entry status must not run systemctl list-units: $(<"$case_caddy/sys.log")"
 
-out=$(printf 'q\n' | run_case_env "$case_caddy" 1 2>&1) || fail "entry main menu failed: $out"
+out=$(printf '0\n' | run_case_env "$case_caddy" 1 2>&1) || fail "entry main menu failed: $out"
 [[ $out == *'sing-box 内核：1.14.4'* ]] || fail "entry main menu missing core version: $out"
 [[ $(grep -c '^version$' "$case_caddy/core.log") -eq 1 ]] || fail "entry main menu must query sing-box version exactly once: $(<"$case_caddy/core.log")"
 ! grep -Fq 'list-units' "$case_caddy/sys.log" || fail "entry main menu must not run systemctl list-units: $(<"$case_caddy/sys.log")"

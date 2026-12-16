@@ -502,7 +502,7 @@ def verify(core_file):
     proc, status = run_case(
         "node-delete-confirm",
         core_file,
-        ["NODE_DELETE_CONFIRM_INPUT", "测试节点", "node.json", "删除范围包括该节点的配置", b"\x03", "已取消当前操作", b"\n", "NODE_DELETE_RETURNED"],
+        ["NODE_DELETE_CONFIRM_INPUT", "确认删除节点“测试节点 (node.json)”", b"\x03", "已取消当前操作", b"\n", "NODE_DELETE_RETURNED"],
     )
     if status != 0:
         raise AssertionError(f"node-delete-confirm: process did not return normally (status {status})\n{proc.text()}")
@@ -553,7 +553,7 @@ def verify(core_file):
     proc, status = run_case(
         "main-node-back",
         core_file,
-        ["one-singbox script", b"1\n", "请选择节点操作", b"\x03", "one-singbox script", b"q\n"],
+        ["one-singbox script", b"1\n", "请选择节点操作", b"\x03", "one-singbox script", b"0\n"],
     )
     if status != 0:
         raise AssertionError(f"main-node-back: Ctrl+C in a nested menu must return to the main menu (status {status})\n{proc.text()}")
@@ -563,7 +563,7 @@ def verify(core_file):
     proc, status = run_case(
         "main-help-pause",
         core_file,
-        ["one-singbox script", b"6\n", "按回车返回菜单。", b"\x03", "one-singbox script", b"q\n"],
+        ["one-singbox script", b"6\n", "按回车返回菜单。", b"\x03", "one-singbox script", b"0\n"],
     )
     if status != 0:
         raise AssertionError(f"main-help-pause: Ctrl+C on a pause page must return to its parent menu (status {status})\n{proc.text()}")
@@ -672,7 +672,7 @@ def verify(core_file):
     proc, status = run_case(
         "main-menu",
         core_file,
-        ["q 退出", b"\x03"],
+        ["0 退出", b"\x03"],
     )
     if status not in (130, -signal.SIGINT):
         raise AssertionError(f"main-menu: Ctrl+C should exit the panel, got status {status}\n{proc.text()}")

@@ -1421,7 +1421,11 @@ del() {
     [[ ! $is_config_file ]] && { get info "$1" || return $?; }
     if [[ $is_config_file ]]; then
         if [[ $is_main_start && ! $is_no_del_msg ]]; then
-            if ! confirm_action "将删除节点“$is_config_name”及其配置文件 $is_config_file；删除范围包括该节点的配置、关联元数据和运行时路由，不影响其他节点，删除后将重启 sing-box。确认删除"; then
+            local delete_target=$is_config_file
+            if [[ $is_config_name && $is_config_name != "$is_config_file" ]]; then
+                delete_target="$is_config_name ($is_config_file)"
+            fi
+            if ! confirm_action "确认删除节点“$delete_target”（将重启 sing-box）"; then
                 msg "已取消删除节点。"
                 return 2
             fi
@@ -2720,13 +2724,17 @@ menu_select() {
         msg "$menu_prompt"
         is_tmp_list=("$@")
         show_list "${is_tmp_list[@]}"
-        [[ $menu_has_parent ]] && msg "0) 返回上级"
+        if [[ $menu_has_parent ]]; then
+            msg "0) 返回上级"
+        else
+            msg "0) 退出"
+        fi
         if [[ $menu_has_parent && $menu_default ]]; then
             echo -ne "请输入选项编号 [\e[91m0-${#is_tmp_list[@]}\e[0m] (0 返回上级，回车默认 $menu_default):"
         elif [[ $menu_has_parent ]]; then
             echo -ne "请输入选项编号 [\e[91m0-${#is_tmp_list[@]}\e[0m] (0 返回上级):"
         else
-            echo -ne "请输入选项编号 [\e[91m1-${#is_tmp_list[@]}\e[0m] (q 退出):"
+            echo -ne "请输入选项编号 [\e[91m0-${#is_tmp_list[@]}\e[0m] (0 退出):"
         fi
         if [[ $menu_has_parent && ${is_interactive_operation:-0} != 1 ]]; then
             # Ctrl+C in a nested menu steps back to the parent menu, never quits.
@@ -2753,11 +2761,11 @@ menu_select() {
             fi
         else
             case $REPLY in
-            q | Q)
+            0)
                 unset is_tmp_list
                 return 3
                 ;;
-            '' | 0)
+            '')
                 msg "已在主菜单"
                 unset is_tmp_list
                 return 4
@@ -2770,11 +2778,7 @@ menu_select() {
             unset is_tmp_list
             return 0
         fi
-        if [[ $menu_has_parent ]]; then
-            msg "$is_err 输入无效，请输入 0-${#is_tmp_list[@]} 中的编号。"
-        else
-            msg "$is_err 输入无效，请输入 1-${#is_tmp_list[@]} 中的编号，或 q 退出。"
-        fi
+        msg "$is_err 输入无效，请输入 0-${#is_tmp_list[@]} 中的编号。"
     done
 }
 
@@ -2928,7 +2932,7 @@ system_tools_menu() {
     done
 }
 
-# Main menu; q/Q exits and empty input or 0 redraws it.
+# Main menu; 0 exits and empty input redraws it.
 is_main_menu() {
     local is_log_usage_limit is_log_usage_bytes menu_status action_status
     while :; do

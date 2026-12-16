@@ -49,7 +49,7 @@ load() { . "$is_sh_dir/src/$1"; }
 printf '%s\n' '{"inbounds":[{"tag":"node.json","type":"shadowsocks","listen":"::","listen_port":21001,"method":"aes-128-gcm","password":"secret"}]}' >"$is_conf_dir/node.json"
 
 for answer in n ''; do
-    output=$(printf '1\n4\n1\n%s\n0\nq\n' "$answer" | is_main_menu 2>&1)
+    output=$(printf '1\n4\n1\n%s\n0\n0\n' "$answer" | is_main_menu 2>&1)
     [[ $output == *'已取消删除节点。'* ]] || fail "node delete cancel '$answer' is not reported: $output"
     [[ $output != *'按回车返回菜单'* ]] || fail "node delete cancel '$answer' left an extra pause: $output"
     [[ $(grep -Fc '请选择节点操作' <<<"$output") == 2 ]] || fail "node delete cancel '$answer' did not return to the node menu: $output"
@@ -58,27 +58,27 @@ done
 
 printf '%s\n' '{"inbounds":[{"tag":"relay-10000.json","type":"direct","listen_port":10000,"override_address":"203.0.113.10","override_port":20000}]}' >"$is_conf_dir/relay-10000.json"
 for answer in n ''; do
-    output=$(printf '2\n4\n1\n%s\n0\nq\n' "$answer" | is_main_menu 2>&1)
+    output=$(printf '2\n4\n1\n%s\n0\n0\n' "$answer" | is_main_menu 2>&1)
     [[ $output == *'已取消删除端口转发。'* ]] || fail "relay delete cancel '$answer' is not reported: $output"
     [[ $output != *'按回车返回菜单'* ]] || fail "relay delete cancel '$answer' left an extra pause: $output"
     [[ $(grep -Fc '请选择端口转发操作' <<<"$output") == 2 ]] || fail "relay delete cancel '$answer' did not return to the relay menu: $output"
     [[ -f $is_conf_dir/relay-10000.json ]] || fail "relay delete cancel '$answer' removed the rule"
 done
 
-output=$(printf '8\n\nq\n' | is_main_menu 2>&1)
+output=$(printf '8\n\n0\n' | is_main_menu 2>&1)
 [[ $output == *'已取消卸载。'* ]] || fail "uninstall cancel is not reported: $output"
 [[ $output != *'按回车返回菜单'* ]] || fail "uninstall cancel left an extra pause: $output"
 [[ -d $is_core_dir ]] || fail 'uninstall cancel removed the installation'
 
 : >"$CASE_DIR/service-effects"
-output=$(printf '3\n4\nn\n0\nq\n' | is_main_menu 2>&1)
+output=$(printf '3\n4\nn\n0\n0\n' | is_main_menu 2>&1)
 [[ $output == *'已取消。'* ]] || fail "restart confirmation cancel is not reported: $output"
 [[ $output != *'按回车返回菜单'* ]] || fail "restart confirmation cancel left an extra pause: $output"
 [[ $(grep -Fc '请选择服务操作' <<<"$output") == 2 ]] || fail "restart confirmation cancel did not return to the kernel menu: $output"
 [[ ! -s $CASE_DIR/service-effects ]] || fail 'restart confirmation cancel restarted the service'
 
 # Keeping the current log limit explains the value and returns without a pause.
-output=$(printf '5\n3\n\n0\nq\n' | is_main_menu 2>&1)
+output=$(printf '5\n3\n\n0\n0\n' | is_main_menu 2>&1)
 [[ $output == *'已保留当前日志占用上限:'* && $output == *'200 MB'* ]] || fail "keeping the log limit is not reported: $output"
 [[ $output != *'按回车返回菜单'* ]] || fail "keeping the log limit left an extra pause: $output"
 [[ $(grep -Fc '请选择系统设置' <<<"$output") == 2 ]] || fail "keeping the log limit did not return to system settings: $output"

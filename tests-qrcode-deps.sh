@@ -439,7 +439,7 @@ run_active_update() {
   )
   shift 2
   if [[ ${1:-} == main ]]; then
-    printf '4\n2\ny\n\n0\nq\n' | env "${runner_env[@]}" bash "$update_runner" "$@"
+    printf '4\n2\ny\n\n0\n0\n' | env "${runner_env[@]}" bash "$update_runner" "$@"
   else
     env "${runner_env[@]}" bash "$update_runner" "$@"
   fi

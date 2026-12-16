@@ -663,7 +663,7 @@ tty_common_env=(
   TEST_GLOBALPING_MODE=ok
 )
 
-run_tty_case tty-default '\nq\n' 0 "${tty_common_env[@]}"
+run_tty_case tty-default '\n0\n' 0 "${tty_common_env[@]}"
 assert_tty 'SNI 测速排行'
 assert_tty '当前地区本土推荐'
 assert_tty '全球通用兜底池'
@@ -675,13 +675,13 @@ assert_tty "SNI 四重体检: $tty_host1"
 assert_tty "SNI 建议: $tty_host1"
 assert_tty_not '自动选择延迟最低的候选'
 
-run_tty_case tty-number '6\nq\n' 0 "${tty_common_env[@]}"
+run_tty_case tty-number '6\n0\n' 0 "${tty_common_env[@]}"
 tty_host1=$(rank_host 1)
 tty_host6=$(rank_host 6)
 assert_tty "SNI 四重体检: $tty_host6"
 assert_tty_not "SNI 四重体检: $tty_host1"
 
-run_tty_case tty-custom 'HTTPS://Custom.Example.COM:443/x\nq\n' 0 "${tty_common_env[@]}"
+run_tty_case tty-custom 'HTTPS://Custom.Example.COM:443/x\n0\n' 0 "${tty_common_env[@]}"
 assert_tty 'SNI 四重体检: custom.example.com'
 assert_tty 'SNI 建议: custom.example.com'
 jq -e '.target == "custom.example.com"' "$workdir/tty-tty-custom/globalping-body.log" >/dev/null || fail "custom domain was not quad-checked"
@@ -692,23 +692,15 @@ tty_host2=$(rank_host 2)
 assert_tty "SNI 四重体检: $tty_host1"
 assert_tty "SNI 四重体检: $tty_host2"
 
-run_tty_case tty-quit-q 'q\n' 0 "${tty_common_env[@]}"
-assert_tty '请输入编号'
-assert_tty_not 'SNI 四重体检'
-
 run_tty_case tty-quit-zero '0\n' 0 "${tty_common_env[@]}"
 assert_tty '请输入编号'
+assert_tty '（0 退出）'
 assert_tty_not 'SNI 四重体检'
-
-run_tty_case menu-entry-q '6\nq\n\n0\n' 0 "${tty_common_env[@]}"
-assert_tty 'REALITY SNI 测速与体检'
-assert_tty 'SNI 测速排行'
-assert_tty '按回车返回菜单。'
-[[ $(grep -Fc '请选择系统设置' <<<"$tty_output") -ge 2 ]] || fail "menu did not redraw after leaving the SNI entry"
 
 run_tty_case menu-entry-zero '6\n0\n\n0\n' 0 "${tty_common_env[@]}"
 assert_tty 'REALITY SNI 测速与体检'
 assert_tty 'SNI 测速排行'
 assert_tty '按回车返回菜单。'
+[[ $(grep -Fc '请选择系统设置' <<<"$tty_output") -ge 2 ]] || fail "menu did not redraw after leaving the SNI entry"
 
 echo 'All SNI check tests passed.'

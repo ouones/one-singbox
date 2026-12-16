@@ -206,7 +206,7 @@ n
 INPUT
 ) || fail "node_menu delete list failed: $del_out"
 grep -Fq '1) node-a.json  [备注: 一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十...]' <<<"$del_out" || fail "node_menu delete list missing note summary: $del_out"
-grep -Fq '将删除节点“node-a.json”及其配置文件 node-a.json' <<<"$del_out" || fail "delete confirmation received polluted filename: $del_out"
+grep -Fq '确认删除节点“node-a.json”（将重启 sing-box）' <<<"$del_out" || fail "delete confirmation received polluted filename: $del_out"
 [[ -f "$is_conf_dir/node-a.json" ]] || fail "canceled delete removed node-a.json"
 
 # 3. 30 Unicode character truncation boundary (CJK & mixed ASCII+CJK) holds even under LC_ALL=C.

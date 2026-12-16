@@ -155,7 +155,7 @@ run_systemd_cases() {
     printf 'inactive\n' >"$state_file"
     printf 'active\n' >"$final_file"
     : >"$calls"
-    menu_output=$(printf '3\n2\n\n0\nq\n' | SERVICE_CALLS_FILE="$calls" SERVICE_STATE_FILE="$state_file" \
+    menu_output=$(printf '3\n2\n\n0\n0\n' | SERVICE_CALLS_FILE="$calls" SERVICE_STATE_FILE="$state_file" \
         SERVICE_FINAL_FILE="$final_file" SERVICE_ACTION_STATUS=0 PATH="$case_dir/bin" bash "$entry" 2>&1) \
         || fail "sing-box.sh service menu start failed: $menu_output"
     [[ $menu_output == *'启动服务成功'* && $menu_output == *'运行中'* ]] || fail "sing-box.sh service menu missing start result: $menu_output"

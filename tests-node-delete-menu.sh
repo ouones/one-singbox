@@ -36,8 +36,8 @@ y
 INPUT
     output=$(cat "$workdir/output")
     [[ $(grep -Fx -c '选择节点:' <<<"$output") == 3 ]] || { echo "FAIL: node list prompt is concise and shown for every deletion"; exit 1; }
-    [[ $(grep -c '将删除节点“a.json”' <<<"$output") == 1 ]] || { echo "FAIL: deleted node selected again"; exit 1; }
-    [[ $(grep -c '将删除节点“b.json”' <<<"$output") == 2 ]] || { echo "FAIL: second node confirmation missing"; exit 1; }
+    [[ $(grep -c '确认删除节点“a.json”' <<<"$output") == 1 ]] || { echo "FAIL: deleted node selected again"; exit 1; }
+    [[ $(grep -c '确认删除节点“b.json”' <<<"$output") == 2 ]] || { echo "FAIL: second node confirmation missing"; exit 1; }
     [[ $(grep -c '已取消删除节点' <<<"$output") == 1 ]] || { echo "FAIL: cancellation not honored"; exit 1; }
     [[ ! -f $is_conf_dir/a.json && ! -f $is_conf_dir/b.json ]] || { echo "FAIL: confirmed deletion failed"; exit 1; }
     grep -q '暂无节点，请先添加' <<<"$output" || { echo "FAIL: empty list not reported"; exit 1; }
