@@ -111,6 +111,10 @@ is_http_port=80
 is_https_port=443
 is_tls_cer=$is_core_dir/bin/tls.cer
 is_tls_key=$is_core_dir/bin/tls.key
+is_os_release=/etc/os-release
+is_meminfo=/proc/meminfo
+is_cgroup_v2_memory_max=/sys/fs/cgroup/memory.max
+is_cgroup_v1_memory_limit=/sys/fs/cgroup/memory/memory.limit_in_bytes
 
 [[ $_init_pre_core_bin ]] && is_core_bin=$_init_pre_core_bin
 [[ $_init_pre_conf_dir ]] && is_conf_dir=$_init_pre_conf_dir
@@ -260,6 +264,24 @@ core_status_read() {
     esac
 }
 
+system_distro_name() {
+    local name=
+    if [[ -r ${is_os_release:-/etc/os-release} ]]; then
+        name=$(sed -n 's/^PRETTY_NAME=//p' "${is_os_release:-/etc/os-release}" 2>/dev/null | head -n1 | tr -d '"')
+    fi
+    printf '%s\n' "${name:-未知}"
+}
+
+init_system_name() {
+    if [[ $is_systemd ]]; then
+        printf 'systemd\n'
+    elif [[ $is_openrc ]]; then
+        printf 'openrc\n'
+    else
+        printf '未检测到\n'
+    fi
+}
+
 require_root_for_system_exec() {
     if [[ $EUID != 0 && ${is_core_dir:-} == "/etc/${is_core:-sing-box}" ]]; then
         err "请以 root 用户重新运行此脚本。"
@@ -337,6 +359,8 @@ init_entry() {
         init_caddy_probe full
         load log.sh
         log_limit_init || warn "无法启用日志容量维护。请从“系统工具”重新设置日志占用上限。"
+        load systemd.sh
+        core_service_memory_limit_sync
         ;;
     esac
 

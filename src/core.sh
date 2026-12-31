@@ -28,7 +28,7 @@ fi
 [[ ! $cmd ]] && err "未检测到受支持的包管理器 (apt-get、yum、zypper 或 apk)。"
 
 [[ ! $is_systemd && ! $is_openrc ]] && {
-    err "未检测到 systemd 或 OpenRC 服务管理器。请先安装并启用其中之一。"
+    err "未检测到 systemd 或 OpenRC 服务管理器。one-singbox 依赖它们托管 sing-box 服务（启动、重启与日志维护），不会在无 init 环境下后台运行；请启用 systemd/OpenRC，或在容器中使用带 systemd 的镜像。"
 }
 
 shared_config_lock() {
@@ -220,7 +220,8 @@ msg_ul() {
 # Read interactive input. During a menu operation the operation subprocess exits
 # immediately on Ctrl+C so no later form step or business action can run.
 interactive_read() {
-    local previous_int status
+    local read_ifs="${IFS-$' \t\n'}"$'\r'
+    local IFS=$read_ifs previous_int status
     if [[ ${is_interactive_operation:-0} != 1 ]]; then
         builtin read "$@"
         return
@@ -2647,6 +2648,10 @@ update() {
         ;;
     esac
     if [[ $is_update_name == core || $is_update_name == caddy ]]; then
+        if [[ $is_update_name == core ]]; then
+            load systemd.sh
+            core_service_memory_limit_sync
+        fi
         if ! manage restart "$is_update_name"; then
             err "$is_show_name 更新后服务重启失败，请检查服务状态."
             return 1
@@ -2920,12 +2925,15 @@ is_main_menu() {
         load log.sh
         is_log_usage_limit=$(log_limit_read)
         msg "\n------------- $is_script_name script $is_sh_ver by $author -------------"
+        msg "系统环境：$(system_distro_name) / init 模式：$(init_system_name)"
         msg "sing-box 内核：$is_core_ver ($is_core_status)"
+        msg "节点数量：$(node_count)"
         if is_log_usage_bytes=$(log_usage_read); then
             msg "日志占用：$(awk -v bytes="$is_log_usage_bytes" 'BEGIN { printf "%.2f", bytes / 1048576 }') MB / 上限 $is_log_usage_limit MB"
         else
             msg "日志占用：暂不可用 / 上限 $is_log_usage_limit MB"
         fi
+        msg "服务状态仅反映服务管理器结果，不代表外网连通性。"
         msg "问题反馈：$(msg_ul https://github.com/ouones/one-singbox/issues)"
         is_main_start=1
         if menu_select root is_main_pick "" "${mainmenu[@]}"; then

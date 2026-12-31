@@ -356,7 +356,7 @@ main() {
     [[ $EUID -ne 0 && ${is_core_dir:-} == "/etc/${is_core:-sing-box}" ]] && err "当前非 ${yellow}ROOT用户.${none}"
     [[ ! $cmd ]] && err "此脚本仅支持 ${yellow}(Ubuntu or Debian or CentOS or SUSE or Alpine)${none}."
     [[ ! $is_systemd && ! $is_openrc ]] && {
-        err "此系统缺少 ${yellow}(systemctl 或 rc-service)${none}, 请安装 systemd 或确认 OpenRC 已启用."
+        err "未检测到 ${yellow}systemd 或 OpenRC${none}。one-singbox 依赖它们托管 sing-box 服务（启动、重启与日志维护），不会在无 init 环境下后台运行；请启用 systemd/OpenRC，或在容器中使用带 systemd 的镜像。"
     }
     [[ ! $is_arch ]] && err "此脚本仅支持 64 位系统..."
 

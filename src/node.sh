@@ -1,5 +1,17 @@
 # Node probing, validation, Reality/Snell helpers, and share/QR rendering.
 
+node_count() {
+    local dir=${is_conf_dir:-/etc/sing-box/conf} file count=0
+    (
+        shopt -s nullglob
+        for file in "$dir"/*.json; do
+            [[ ${file##*/} == relay-* || ${file##*/} =~ dynamic-port-.*-link ]] && continue
+            count=$((count + 1))
+        done
+        printf '%s\n' "$count"
+    )
+}
+
 get_uuid() {
     tmp_uuid=$(cat /proc/sys/kernel/random/uuid)
 }
