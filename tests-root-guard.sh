@@ -1,14 +1,8 @@
 #!/usr/bin/env bash
 set -o pipefail
 
-repo_root=$(cd "$(dirname "$0")" && pwd)
-workdir=$(mktemp -d)
-trap 'rm -rf "$workdir"' EXIT
-
-fail() {
-    echo "FAIL: $*" >&2
-    exit 1
-}
+. "$(dirname "$0")/tests-common.sh"
+init_test_env
 
 if [[ $EUID == 0 ]]; then
     echo "SKIP: tests-root-guard.sh requires non-root execution for non-root checks"

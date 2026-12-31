@@ -29,12 +29,18 @@ meta_set_unlocked() {
     fi
 }
 
-meta_set() {
+_meta_run_locked() {
+    local fn=$1 status
+    shift
     shared_config_lock || return 1
-    meta_set_unlocked "$@"
-    local status=$?
+    "$fn" "$@"
+    status=$?
     shared_config_unlock
     return "$status"
+}
+
+meta_set() {
+    _meta_run_locked meta_set_unlocked "$@"
 }
 
 meta_move_unlocked() {
@@ -50,11 +56,7 @@ meta_move_unlocked() {
 }
 
 meta_move() {
-    shared_config_lock || return 1
-    meta_move_unlocked "$@"
-    local status=$?
-    shared_config_unlock
-    return "$status"
+    _meta_run_locked meta_move_unlocked "$@"
 }
 
 meta_del_unlocked() {
@@ -76,11 +78,7 @@ meta_del_unlocked() {
 }
 
 meta_del() {
-    shared_config_lock || return 1
-    meta_del_unlocked "$@"
-    local status=$?
-    shared_config_unlock
-    return "$status"
+    _meta_run_locked meta_del_unlocked "$@"
 }
 
 meta_rm_unlocked() {
@@ -94,11 +92,7 @@ meta_rm_unlocked() {
 }
 
 meta_rm() {
-    shared_config_lock || return 1
-    meta_rm_unlocked "$@"
-    local status=$?
-    shared_config_unlock
-    return "$status"
+    _meta_run_locked meta_rm_unlocked "$@"
 }
 
 note_trim() {

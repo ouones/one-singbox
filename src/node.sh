@@ -58,11 +58,9 @@ snell_obfs_mode_valid() {
 }
 
 config_port_used() {
-    local wanted=$1 current=${2:-} transport=${3:-both} file nullglob_was_set
+    local wanted=$1 current=${2:-} transport=${3:-both} file nullglob_was_set=0 status=1
     if shopt -q nullglob; then
         nullglob_was_set=1
-    else
-        nullglob_was_set=0
     fi
     shopt -s nullglob
     for file in "$is_conf_dir"/*.json; do
@@ -84,20 +82,12 @@ config_port_used() {
                  elif $transport == "udp" then listens_udp
                  else true end))
         ' "$file" >/dev/null 2>&1; then
-            if ((nullglob_was_set)); then
-                shopt -s nullglob
-            else
-                shopt -u nullglob
-            fi
-            return 0
+            status=0
+            break
         fi
     done
-    if ((nullglob_was_set)); then
-        shopt -s nullglob
-    else
-        shopt -u nullglob
-    fi
-    return 1
+    ((nullglob_was_set)) || shopt -u nullglob
+    return "$status"
 }
 
 snell_config_port_used() {

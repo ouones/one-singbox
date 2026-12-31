@@ -5,6 +5,8 @@ set -o pipefail
 
 repo_root=$(cd "$(dirname "$0")" && pwd)
 core_file="$repo_root/src/core.sh"
+. "$(dirname "$0")/tests-common.sh"
+export -f init_core_case
 
 fail() {
     echo "FAIL: $*" >&2
@@ -14,13 +16,9 @@ fail() {
 # Form pages offer a cancel token, and cancelling a value form writes nothing.
 CORE_FILE=$core_file timeout 60 bash <<'CASE' || exit 1
 source "$CORE_FILE"
-case_dir=$(mktemp -d)
-trap 'rm -rf "$case_dir"' EXIT
-is_core_dir=$case_dir/core
-is_conf_dir=$case_dir/conf
-is_core_bin=/bin/true
+init_core_case
 is_dont_get_ip=1
-mkdir -p "$is_core_dir" "$is_conf_dir/.quan-meta"
+mkdir -p "$is_conf_dir/.quan-meta"
 cat >"$is_conf_dir/node.json" <<'JSON'
 {"inbounds":[{"type":"shadowsocks","listen":"::","listen_port":32003,"method":"aes-128-gcm","password":"secret"}],"outbounds":[{"tag":"direct","type":"direct"}]}
 JSON
@@ -81,14 +79,9 @@ CASE
 # Custom DNS cancel never rewrites the runtime DNS configuration.
 CORE_FILE=$core_file timeout 60 bash <<'CASE' || exit 1
 source "$CORE_FILE"
-case_dir=$(mktemp -d)
-trap 'rm -rf "$case_dir"' EXIT
-is_core_dir=$case_dir/core
-is_conf_dir=$case_dir/conf
+init_core_case
 is_config_json=$case_dir/core/config.json
 is_core_ver=1.50.0
-is_core_bin=/bin/true
-mkdir -p "$is_core_dir" "$is_conf_dir"
 printf '{"dns":{},"outbounds":[{"tag":"direct","type":"direct"}]}\n' >"$is_config_json"
 cp "$is_config_json" "$case_dir/config.before"
 load dns.sh
@@ -138,14 +131,9 @@ CASE
 # A busy 80/443 port asks [y/N] before installing Caddy; Enter is a cancel.
 CORE_FILE=$core_file timeout 60 bash <<'CASE' || exit 1
 source "$CORE_FILE"
-case_dir=$(mktemp -d)
-trap 'rm -rf "$case_dir"' EXIT
-is_core_dir=$case_dir/core
-is_conf_dir=$case_dir/conf
-is_core_bin=/bin/true
+init_core_case
 is_main_start=1
 is_core_ver=1.50.0
-mkdir -p "$is_core_dir" "$is_conf_dir"
 node_port_used() { printf '%s\n' "$1"; }
 get_port() { tmp_port=$((40000 + RANDOM % 1000)); }
 get() { case $1 in install-caddy) printf 'CADDY_INSTALLED\n' ;; esac; }
@@ -168,13 +156,8 @@ CASE
 # Inside a menu session a form cancel returns to the parent menu, not the patch.
 CORE_FILE=$core_file timeout 60 bash <<'CASE' || exit 1
 source "$CORE_FILE"
-case_dir=$(mktemp -d)
-trap 'rm -rf "$case_dir"' EXIT
-is_core_dir=$case_dir/core
-is_conf_dir=$case_dir/conf
-is_core_bin=/bin/true
+init_core_case
 is_main_start=1
-mkdir -p "$is_core_dir" "$is_conf_dir"
 get_port() { tmp_port=12000; }
 node_port_used() { return 1; }
 fail() { echo "FAIL($CORE_FILE): $*"; exit 1; }
@@ -189,17 +172,12 @@ CASE
 # The node name page keeps 0 as a literal name and says so in its cancel hint.
 CORE_FILE=$core_file timeout 60 bash <<'CASE' || exit 1
 source "$CORE_FILE"
-case_dir=$(mktemp -d)
-trap 'rm -rf "$case_dir"' EXIT
-is_core_dir=$case_dir/core
-is_conf_dir=$case_dir/conf
-is_core_bin=/bin/true
+init_core_case
 is_main_start=1
 is_core_ver=1.14.4
 port=23456
 host=203.0.113.10
 uuid=123e4567-e89b-12d3-a456-426614174000
-mkdir -p "$is_core_dir" "$is_conf_dir"
 node_port_used() { return 1; }
 create() { is_config_name=zero-node.json; }
 info() { :; }

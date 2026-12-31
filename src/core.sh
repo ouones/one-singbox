@@ -2339,11 +2339,7 @@ get() {
         fi
         ;;
     ssss | ss2022)
-        if [[ $(grep 128 <<<"$ss_method") ]]; then
-            "$is_core_bin" generate rand 16 --base64
-        else
-            "$is_core_bin" generate rand 32 --base64
-        fi
+        ss_password_for_method "$ss_method"
         ;;
     ping)
         # is_ip_type="-4"
@@ -2648,18 +2644,14 @@ update() {
             err "内核更新后配置校验发现异常，已阻断内核重启以防服务故障。请检查配置或运行: sb fix-config.json"
             return 1
         fi
-        if ! manage restart "$is_update_name"; then
-            err "$is_show_name 更新后服务重启失败，请检查服务状态."
-            return 1
-        fi
-        ;;
-    caddy)
-        if ! manage restart "$is_update_name"; then
-            err "$is_show_name 更新后服务重启失败，请检查服务状态."
-            return 1
-        fi
         ;;
     esac
+    if [[ $is_update_name == core || $is_update_name == caddy ]]; then
+        if ! manage restart "$is_update_name"; then
+            err "$is_show_name 更新后服务重启失败，请检查服务状态."
+            return 1
+        fi
+    fi
     msg "更新成功, 当前 $is_show_name 版本: $(_green "$is_new_ver")\n"
     msg "$(_green "请查看更新说明: https://github.com/$is_update_repo/releases/tag/$is_new_ver")\n"
     if [[ $is_update_name == 'sh' && ${is_interactive_operation:-0} == 1 ]]; then

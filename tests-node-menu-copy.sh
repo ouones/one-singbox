@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -o pipefail
 repo_root=$(cd "$(dirname "$0")" && pwd)
+. "$(dirname "$0")/tests-common.sh"
+export -f init_core_case
 
 for core_file in "$repo_root/src/core.sh"; do
     CORE_FILE=$core_file bash <<'CASE' || exit 1
@@ -200,16 +202,11 @@ done
 for core_file in "$repo_root/src/core.sh"; do
     CORE_FILE=$core_file bash <<'CASE' || exit 1
 source "$CORE_FILE"
-case_dir=$(mktemp -d)
-trap 'rm -rf "$case_dir"' EXIT
-is_core_dir=$case_dir/core
-is_conf_dir=$case_dir/conf
+init_core_case
 is_config_json=$case_dir/config.json
-is_core_bin=/bin/true
 is_main_start=1
 is_dont_get_ip=1
 ip=203.0.113.10
-mkdir -p "$is_core_dir" "$is_conf_dir"
 cat >"$is_conf_dir/node.json" <<'JSON'
 {"inbounds":[{"type":"shadowsocks","listen":"::","listen_port":32003,"method":"aes-128-gcm","password":"old-secret"}],"outbounds":[{"tag":"direct","type":"direct"}]}
 JSON

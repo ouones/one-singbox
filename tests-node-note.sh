@@ -1,17 +1,8 @@
 #!/usr/bin/env bash
 set -o pipefail
 
-repo_root=$(cd "$(dirname "$0")" && pwd)
-workdir=$(mktemp -d)
-cleanup() {
-    rm -rf "$workdir"
-}
-trap cleanup EXIT
-
-fail() {
-    echo "FAIL: $*" >&2
-    exit 1
-}
+. "$(dirname "$0")/tests-common.sh"
+init_test_env
 
 setup_lifecycle_test_bin() {
     local case_dir=$1

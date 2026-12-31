@@ -6,6 +6,8 @@ set -o pipefail
 repo_root=$(cd "$(dirname "$0")" && pwd)
 core_file="$repo_root/src/core.sh"
 dns_file="$repo_root/src/dns.sh"
+. "$(dirname "$0")/tests-common.sh"
+export -f init_core_case
 
 fail() {
     echo "FAIL: $*" >&2
@@ -15,12 +17,8 @@ fail() {
 # 多节点修改：选择修改项按 0 回到选择节点，选择节点按 0 才回到节点管理。
 CORE_FILE=$core_file timeout 60 bash <<'CASE' || exit 1
 source "$CORE_FILE"
-case_dir=$(mktemp -d)
-trap 'rm -rf "$case_dir"' EXIT
-is_core_dir=$case_dir/core
-is_conf_dir=$case_dir/conf
-is_core_bin=/bin/true
-mkdir -p "$is_core_dir" "$is_conf_dir/.quan-meta"
+init_core_case
+mkdir -p "$is_conf_dir/.quan-meta"
 for name in node-a node-b; do
     printf '{"inbounds":[{"tag":"%s.json","type":"shadowsocks","listen":"::","listen_port":30001,"method":"aes-128-gcm","password":"nodepassword"}],"outbounds":[{"tag":"direct","type":"direct"}]}\n' "$name" >"$is_conf_dir/$name.json"
     printf '{"outbound_mode":"V4优先"}\n' >"$is_conf_dir/.quan-meta/$name.json.meta.json"
@@ -51,12 +49,8 @@ CASE
 # 单节点修改：没有选择节点页，选择修改项按 0 直接退回节点管理。
 CORE_FILE=$core_file timeout 60 bash <<'CASE' || exit 1
 source "$CORE_FILE"
-case_dir=$(mktemp -d)
-trap 'rm -rf "$case_dir"' EXIT
-is_core_dir=$case_dir/core
-is_conf_dir=$case_dir/conf
-is_core_bin=/bin/true
-mkdir -p "$is_core_dir" "$is_conf_dir/.quan-meta"
+init_core_case
+mkdir -p "$is_conf_dir/.quan-meta"
 printf '{"inbounds":[{"tag":"node-a.json","type":"shadowsocks","listen":"::","listen_port":30001,"method":"aes-128-gcm","password":"nodepassword"}],"outbounds":[{"tag":"direct","type":"direct"}]}\n' >"$is_conf_dir/node-a.json"
 net=ss
 is_protocol=ss
@@ -76,12 +70,8 @@ CASE
 # 修改节点的协议/出口方式/Snell 模式选择页按 0 均退回选择修改项。
 CORE_FILE=$core_file timeout 60 bash <<'CASE' || exit 1
 source "$CORE_FILE"
-case_dir=$(mktemp -d)
-trap 'rm -rf "$case_dir"' EXIT
-is_core_dir=$case_dir/core
-is_conf_dir=$case_dir/conf
-is_core_bin=/bin/true
-mkdir -p "$is_core_dir" "$is_conf_dir/.quan-meta"
+init_core_case
+mkdir -p "$is_conf_dir/.quan-meta"
 for name in node-a node-b; do
     printf '{"inbounds":[{"tag":"%s.json","type":"shadowsocks","listen":"::","listen_port":30001,"method":"aes-128-gcm","password":"nodepassword"}],"outbounds":[{"tag":"direct","type":"direct"}]}\n' "$name" >"$is_conf_dir/$name.json"
     printf '{"outbound_mode":"V4优先"}\n' >"$is_conf_dir/.quan-meta/$name.json.meta.json"
@@ -113,12 +103,8 @@ CASE
 # Snell 运行模式选择页按 0 退回选择修改项。
 CORE_FILE=$core_file timeout 60 bash <<'CASE' || exit 1
 source "$CORE_FILE"
-case_dir=$(mktemp -d)
-trap 'rm -rf "$case_dir"' EXIT
-is_core_dir=$case_dir/core
-is_conf_dir=$case_dir/conf
-is_core_bin=/bin/true
-mkdir -p "$is_core_dir" "$is_conf_dir/.quan-meta"
+init_core_case
+mkdir -p "$is_conf_dir/.quan-meta"
 for name in node-a node-b; do
     printf '{"inbounds":[{"tag":"%s.json","type":"snell","listen":"::","listen_port":30002,"version":6,"psk":"generated-password"}],"outbounds":[{"tag":"direct","type":"direct"}]}\n' "$name" >"$is_conf_dir/$name.json"
 done
@@ -141,12 +127,8 @@ CASE
 # 添加 Shadowsocks：选择加密方式按 0 退回选择协议。
 CORE_FILE=$core_file timeout 60 bash <<'CASE' || exit 1
 source "$CORE_FILE"
-case_dir=$(mktemp -d)
-trap 'rm -rf "$case_dir"' EXIT
-is_core_dir=$case_dir/core
-is_conf_dir=$case_dir/conf
-is_core_bin=/bin/true
-mkdir -p "$is_core_dir" "$is_conf_dir/.quan-meta"
+init_core_case
+mkdir -p "$is_conf_dir/.quan-meta"
 is_main_start=1
 port=32002
 fail() { echo "FAIL(add-ss): $*" >&2; exit 1; }
@@ -163,14 +145,9 @@ CASE
 CORE_FILE=$core_file dns_file=$dns_file timeout 60 bash <<'CASE' || exit 1
 source "$CORE_FILE"
 source "$dns_file"
-case_dir=$(mktemp -d)
-trap 'rm -rf "$case_dir"' EXIT
-is_core_dir=$case_dir/core
-is_conf_dir=$case_dir/conf
+init_core_case
 is_config_json=$case_dir/core/config.json
-is_core_bin=/bin/true
 is_core_ver=1.16.0
-mkdir -p "$is_core_dir" "$is_conf_dir"
 fail() { echo "FAIL(dns-back): $*" >&2; exit 1; }
 reset_config() {
     printf '%s\n' '{"dns":{"servers":[{"tag":"old"}]},"route":{"default_domain_resolver":"old"},"outbounds":[{"tag":"direct","type":"direct"}]}' >"$is_config_json"

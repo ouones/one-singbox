@@ -731,6 +731,11 @@ parse_vless_transport_params() {
         return 1
     fi
 
+    if [[ ($transport == http || $transport == httpupgrade) && $header_type_present == 1 ]]; then
+        outbound_proxy_parse_error="VLESS headerType 仅适用于 TCP/raw"
+        return 1
+    fi
+
     case $transport in
     tcp)
         if [[ $path_present == 1 || $host_present == 1 ]]; then
@@ -752,10 +757,6 @@ parse_vless_transport_params() {
         fi
         ;;
     http)
-        if [[ $header_type_present == 1 ]]; then
-            outbound_proxy_parse_error="VLESS headerType 仅适用于 TCP/raw"
-            return 1
-        fi
         if [[ $path_present == 1 ]]; then
             [[ $path ]] || {
                 outbound_proxy_parse_error="VLESS HTTP path 不能为空"
@@ -779,10 +780,6 @@ parse_vless_transport_params() {
         fi
         ;;
     httpupgrade)
-        if [[ $header_type_present == 1 ]]; then
-            outbound_proxy_parse_error="VLESS headerType 仅适用于 TCP/raw"
-            return 1
-        fi
         if [[ $path_present == 1 ]]; then
             [[ $path ]] || {
                 outbound_proxy_parse_error="VLESS HTTPUpgrade path 不能为空"
@@ -1244,6 +1241,32 @@ parse_ss_uri_for_outbound() {
     parse_proxy_uri ss "$1"
 }
 
+_outbound_proxy_jq_defs='def outbound_proxy_valid:
+    (type == "object")
+    and (.name | type == "string")
+    and (.config | type == "object")
+    and (.config.type == "shadowsocks" or .config.type == "vless")
+    and (.config.server | type == "string" and length > 0)
+    and (.config.server_port | type == "number" and . >= 1 and . <= 65535 and floor == .)
+    and ((.config | has("tag") or has("detour")) | not)
+    and (.config.type != "shadowsocks" or
+        ((.config.method | type == "string" and length > 0)
+         and (.config.password | type == "string" and length > 0)))
+    and (.config.type != "vless" or
+        (.config.uuid | type == "string" and length > 0));
+def legacy_ss_fields:
+    (if .outbound_ss_server == null or .outbound_ss_server == false then "" else (.outbound_ss_server | tostring) end) as $server
+    | (if .outbound_ss_port == null or .outbound_ss_port == false then "" else (.outbound_ss_port | tostring) end) as $port
+    | (if .outbound_ss_method == null or .outbound_ss_method == false then "" else (.outbound_ss_method | tostring) end) as $method
+    | (if .outbound_ss_password == null or .outbound_ss_password == false then "" else (.outbound_ss_password | tostring) end) as $password
+    | (if .outbound_ss_name == null or .outbound_ss_name == false then "" else (.outbound_ss_name | tostring) end) as $name
+    | if $server != "" and ($port | test("^0*[1-9][0-9]{0,4}$")) and $method != "" and $password != ""
+        and (($port | tonumber) >= 1 and ($port | tonumber) <= 65535)
+      then {server:$server, port:($port | tonumber), method:$method, password:$password, name:$name,
+            cfg:{type:"shadowsocks",server:$server,server_port:($port | tonumber),method:$method,password:$password}}
+      else null end;
+'
+
 outbound_proxy_from_metadata() {
     local cfg=$1 metadata_file=$2 status mode name config_json proxy_json method password
     local -a fields=()
@@ -1251,39 +1274,21 @@ outbound_proxy_from_metadata() {
     outbound_proxy_config_json=
     outbound_proxy_name=
     [[ -f $metadata_file ]] || return 0
-    mapfile -d '' -t fields < <(jq -j '
+    mapfile -d '' -t fields < <(jq -j "${_outbound_proxy_jq_defs}"'
         if type != "object" then error("not object") else . end
         | (if .outbound_mode == null or .outbound_mode == false then "" else (.outbound_mode | tostring) end) as $mode
         | if has("outbound_proxy") then
             .outbound_proxy as $op
-            | if ($op | type == "object")
-                and ($op.name | type == "string")
-                and ($op.config | type == "object")
-                and ($op.config.type == "shadowsocks" or $op.config.type == "vless")
-                and ($op.config.server | type == "string" and length > 0)
-                and ($op.config.server_port | type == "number" and . >= 1 and . <= 65535 and floor == .)
-                and (($op.config | has("tag") or has("detour")) | not)
-                and ($op.config.type != "shadowsocks" or
-                    (($op.config.method | type == "string" and length > 0)
-                     and ($op.config.password | type == "string" and length > 0)))
-                and ($op.config.type != "vless" or
-                    ($op.config.uuid | type == "string" and length > 0))
+            | if ($op | outbound_proxy_valid)
               then
                 ["ok", $mode, $op.name, ($op.config | tojson), ($op | tojson), "", ""]
               else
                 ["bad", $mode, "", "", "", "", ""]
               end
           elif $mode == "SS 出站" or has("outbound_ss_server") then
-            (if .outbound_ss_server == null or .outbound_ss_server == false then "" else (.outbound_ss_server | tostring) end) as $server
-            | (if .outbound_ss_port == null or .outbound_ss_port == false then "" else (.outbound_ss_port | tostring) end) as $port
-            | (if .outbound_ss_method == null or .outbound_ss_method == false then "" else (.outbound_ss_method | tostring) end) as $method
-            | (if .outbound_ss_password == null or .outbound_ss_password == false then "" else (.outbound_ss_password | tostring) end) as $password
-            | (if .outbound_ss_name == null or .outbound_ss_name == false then "" else (.outbound_ss_name | tostring) end) as $name
-            | if $server != "" and ($port | test("^0*[1-9][0-9]{0,4}$")) and $method != "" and $password != ""
-                and (($port | tonumber) >= 1 and ($port | tonumber) <= 65535)
-              then
-                ({type:"shadowsocks",server:$server,server_port:($port | tonumber),method:$method,password:$password}) as $cfg
-                | ["legacy_candidate", $mode, $name, ($cfg | tojson), ({name:$name,config:$cfg} | tojson), $method, $password]
+            (. | legacy_ss_fields) as $legacy
+            | if $legacy != null then
+                ["legacy_candidate", $mode, $legacy.name, ($legacy.cfg | tojson), ({name:$legacy.name,config:$legacy.cfg} | tojson), $legacy.method, $legacy.password]
               else
                 ["bad", $mode, "", "", "", "", ""]
               end
