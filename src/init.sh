@@ -275,7 +275,13 @@ init_entry() {
 
     local subcmd=${1:-main}
     case $subcmd in
-    u | up | update | U | update.sh | reinstall | un | uninstall) ;;
+    u | up | update | U | update.sh | reinstall | un | uninstall | \
+    h | help | --help | bin | pbk | check | completion | format | generate | geoip | geosite | merge | rule-set | run | tools | \
+    ip | get-port | ssss | ss2022 | __post-update)
+        ;;
+    relay)
+        [[ ${2:-} == list ]] || require_min_core_version || exit 1
+        ;;
     *) require_min_core_version || exit 1 ;;
     esac
 
