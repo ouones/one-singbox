@@ -24,17 +24,20 @@ mkdir -p "$workdir/bin"
 cat >"$workdir/bin/qrencode" <<'FAKE_QRENCODE'
 #!/usr/bin/env bash
 printf '%s\n' "$@" >"$QR_LOG"
+[[ ${QR_HISTORY_LOG:-} ]] && printf '%s\n' "$*" >>"$QR_HISTORY_LOG"
 if [[ ${QR_FIXTURE:-} == native ]]; then
   printf '▀ ▄    ▀ ▄      \n    ▀      ▀▄  ▄\n'
   exit "${QR_EXIT:-0}"
 fi
-if [[ ${2:-} == UTF8 ]]; then
-  columns=57
-  rows=29
-else
-  columns=114
-  rows=57
-fi
+margin=0
+args=("$@")
+for ((i = 0; i < ${#args[@]}; i++)); do
+  if [[ ${args[$i]} == -m ]]; then
+    margin=${args[$((i + 1))]:-0}
+  fi
+done
+columns=$(( ${QR_COLUMNS:-41} + (margin - 2) * 2 ))
+rows=$(( ${QR_ROWS:-21} + (margin - 2) * 2 ))
 for ((row = 0; row < rows; row++)); do
   for ((column = 0; column < columns; column++)); do
     printf '█'
@@ -65,13 +68,13 @@ fail() {
 }
 
 expect_qr_args() {
-  local expected_url=$1
+  local expected_url=$1 expected_margin=${2:-2}
   [[ -f $QR_LOG ]] || fail "qrencode was not called"
   local qr_args=()
   mapfile -t qr_args <"$QR_LOG"
-  [[ ${#qr_args[@]} == 3 ]] || fail "qrencode expected exactly three arguments, got ${#qr_args[@]}"
-  [[ ${qr_args[0]} == -t && ${qr_args[1]} == UTF8 ]] || fail "qrencode options changed: ${qr_args[*]}"
-  [[ ${qr_args[2]} == "$expected_url" ]] || fail "qrencode input differs from the displayed URL"
+  [[ ${#qr_args[@]} == 5 ]] || fail "qrencode expected exactly five arguments, got ${#qr_args[@]}"
+  [[ ${qr_args[0]} == -t && ${qr_args[1]} == UTF8 && ${qr_args[2]} == -m && ${qr_args[3]} == "$expected_margin" ]] || fail "qrencode options changed: ${qr_args[*]}"
+  [[ ${qr_args[4]} == "$expected_url" ]] || fail "qrencode input differs from the displayed URL"
 }
 
 expect_browser_qr_link() {
@@ -113,6 +116,7 @@ TEST_TTY_SIZE='40 80'
 case_dir=$CASE_DIR
 mkdir -p "$case_dir/conf/.quan-meta"
 export QR_LOG="$case_dir/qr-args.log"
+export QR_HISTORY_LOG="$case_dir/qr-history.log"
 is_conf_dir="$case_dir/conf"
 is_config_json="$case_dir/config.json"
 is_core_bin=/bin/true
@@ -233,19 +237,46 @@ stty() {
 }
 TEST_TTY_SIZE='40 80'
 
-# The issue's long VLESS Reality URL fits when the terminal can display the native UTF8 output.
+# The issue's long VLESS Reality URL renders 53x27 at margin 2, above the 48x24 auto-display threshold.
 issue16_url='vless://00000000-0000-4000-8000-000000000000@203.0.113.10:40018?encryption=none&security=reality&flow=xtls-rprx-vision&type=tcp&sni=www.example.com&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&fp=chrome#TEST-NODE'
+export QR_COLUMNS=53 QR_ROWS=27
 rm -f "$QR_LOG"
-render_qrcode "$issue16_url" >"$case_dir/long-fit.out" 2>&1 || fail "the issue QR should fit in an 80x40 terminal"
+render_qrcode "$issue16_url" >"$case_dir/long-fit.out" 2>&1 && fail "a QR larger than 48x24 should be collapsed in automatic details"
 expect_qr_args "$issue16_url"
-[[ $(<"$case_dir/long-fit.out") == *"$full_qr_cell"* ]] || fail "a QR that fits should be displayed"
+[[ $(<"$case_dir/long-fit.out") != *"$full_qr_cell"* && $(<"$case_dir/long-fit.out") == *"二维码较大（53x27）"* ]] || fail "an oversized QR should be collapsed with its dimensions"
+rm -f "$QR_LOG"
+info special.json >"$case_dir/large-info.out" 2>&1 || fail "info should remain successful when a large QR is collapsed"
+[[ $(<"$case_dir/large-info.out") != *"$full_qr_cell"* && $(<"$case_dir/large-info.out") == *"二维码较大"* && $(<"$case_dir/large-info.out") == *"$special_url"* ]] || fail "collapsed large QR should keep the share URL and explain why"
+expect_browser_qr_link "$case_dir/large-info.out" "$special_url"
 
-# A terminal that fits the compact QR but not the native output must be rejected.
+# Explicit QR command bypasses the 48x24 threshold when the terminal can fit the code.
+rm -f "$QR_LOG"
+url_qr qr special.json >"$case_dir/large-qr-command.out" 2>&1 || fail "explicit QR command should succeed for a large QR that fits"
+expect_qr_args "$special_url"
+[[ $(<"$case_dir/large-qr-command.out") == *"$full_qr_cell"* ]] || fail "explicit QR command should display a large QR that fits the terminal"
+expect_browser_qr_link "$case_dir/large-qr-command.out" "$special_url"
+
+# Explicit QR retries margin 1 when margin 2 does not fit the terminal.
+TEST_TTY_SIZE='26 52'
+rm -f "$QR_LOG" "$QR_HISTORY_LOG"
+url_qr qr special.json >"$case_dir/force-fallback.out" 2>&1 || fail "explicit QR command should retry with margin 1"
+expect_qr_args "$special_url" 1
+[[ $(<"$case_dir/force-fallback.out") == *"$full_qr_cell"* ]] || fail "margin 1 fallback should display the QR"
+mapfile -t qr_history <"$QR_HISTORY_LOG"
+[[ ${#qr_history[@]} == 2 && ${qr_history[0]} == *"-m 2"* && ${qr_history[1]} == *"-m 1"* ]] || fail "explicit QR should try margin 2 before margin 1: ${qr_history[*]}"
+TEST_TTY_SIZE='40 80'
+
+# A terminal that cannot fit the compact QR omits it with the required dimensions.
 TEST_TTY_SIZE='24 40'
 rm -f "$QR_LOG"
-render_qrcode "$issue16_url" >"$case_dir/long-mobile.out" 2>&1 && fail "the native issue QR should not fit in a 40x24 terminal"
+render_qrcode "$issue16_url" >"$case_dir/long-mobile.out" 2>&1 && fail "the compact issue QR should not fit in a 40x24 terminal"
 expect_qr_args "$issue16_url"
-[[ $(<"$case_dir/long-mobile.out") != *"$full_qr_cell"* && $(<"$case_dir/long-mobile.out") == *"终端空间不足"* ]] || fail "a 40x24 terminal should explain that the native QR does not fit"
+[[ $(<"$case_dir/long-mobile.out") != *"$full_qr_cell"* && $(<"$case_dir/long-mobile.out") == *"终端空间不足（当前 40x24，二维码需要 53x27）"* ]] || fail "a 40x24 terminal should explain the dimensions the QR needs"
+rm -f "$QR_LOG"
+url_qr qr special.json >"$case_dir/narrow-force.out" 2>&1 || fail "explicit QR command should remain successful when even margin 1 does not fit"
+[[ $(<"$case_dir/narrow-force.out") != *"$full_qr_cell"* && $(<"$case_dir/narrow-force.out") == *"终端空间不足（当前 40x24，二维码需要 51x25）"* ]] || fail "explicit QR command should report the smallest QR dimensions"
+expect_qr_args "$special_url" 1
+expect_browser_qr_link "$case_dir/narrow-force.out" "$special_url"
 # Native UTF8 output must be passed through without converting its block characters.
 rm -f "$QR_LOG"
 export QR_FIXTURE=native
@@ -257,9 +288,10 @@ expect_qr_args 'fixture-url'
 TEST_TTY_SIZE='24 28'
 rm -f "$QR_LOG"
 render_qrcode "$issue16_url" >"$case_dir/long-narrow.out" 2>&1 || :
-[[ $(<"$case_dir/long-narrow.out") != *"$full_qr_cell"* && $(<"$case_dir/long-narrow.out") == *"终端空间不足"* ]] || fail "a terminal smaller than the native QR should omit it with a clear warning"
+[[ $(<"$case_dir/long-narrow.out") != *"$full_qr_cell"* && $(<"$case_dir/long-narrow.out") == *"终端空间不足"* ]] || fail "a terminal smaller than the compact QR should omit it with a clear warning"
 expect_qr_args "$issue16_url"
 TEST_TTY_SIZE='40 80'
+unset QR_COLUMNS QR_ROWS
 
 # A node without a share URL must not reuse the preceding node's URL.
 cat >"$is_conf_dir/direct-41603.json" <<'NODE'
@@ -333,10 +365,10 @@ run_core_case "$repo_root/src/core.sh" src || fail "src core QR tests failed"
 
 if qrencode_bin=$(command -v qrencode); then
   issue16_url='vless://00000000-0000-4000-8000-000000000000@203.0.113.10:40018?encryption=none&security=reality&flow=xtls-rprx-vision&type=tcp&sni=www.example.com&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&fp=chrome#TEST-NODE'
-  qr_output=$("$qrencode_bin" -t UTF8 "$issue16_url") || fail "real qrencode failed to render the issue URL"
+  qr_output=$("$qrencode_bin" -t UTF8 -m 2 "$issue16_url") || fail "real qrencode failed to render the issue URL"
   qr_width=$(printf '%s\n' "$qr_output" | sed -e $'s/\033\\[[0-9;]*m//g' -e 's/█/x/g' -e 's/▀/x/g' -e 's/▄/x/g' | LC_ALL=C wc -L)
   qr_height=$(printf '%s\n' "$qr_output" | wc -l)
-  [[ $qr_width == 57 && $qr_height == 29 ]] || fail "real qrencode UTF8 dimensions changed: ${qr_width}x${qr_height}"
+  [[ $qr_width == 53 && $qr_height == 27 ]] || fail "real qrencode UTF8 dimensions changed: ${qr_width}x${qr_height}"
   echo "PASS: real qrencode UTF8 dimensions are ${qr_width} columns x ${qr_height} rows"
 
   real_qr_output=$(
@@ -346,13 +378,13 @@ msg() { :; }
 warn() { :; }
 stty() { printf '40 80\n'; }
 is_config_name=TEST-NODE
-render_qrcode "$QR_URL"
+render_qrcode "$QR_URL" force
 REAL_QR
   ) || fail "real qrencode output should fit in an 80x40 terminal"
   [[ $real_qr_output == "$qr_output" ]] || fail "render_qrcode should preserve the real qrencode output exactly"
   real_qr_width=$(printf '%s\n' "$real_qr_output" | sed -e 's/█/x/g' -e 's/▀/x/g' -e 's/▄/x/g' | wc -L)
   real_qr_height=$(printf '%s\n' "$real_qr_output" | wc -l)
-  [[ $real_qr_width == 57 && $real_qr_height == 29 ]] || fail "real native QR dimensions changed: ${real_qr_width}x${real_qr_height}"
+  [[ $real_qr_width == 53 && $real_qr_height == 27 ]] || fail "real native QR dimensions changed: ${real_qr_width}x${real_qr_height}"
   echo "PASS: real qrencode native dimensions are ${real_qr_width} columns x ${real_qr_height} rows"
 
   if command -v zbarimg >/dev/null && python3 -c 'from PIL import Image, ImageDraw, ImageFont' >/dev/null 2>&1 && [[ -f /usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf ]]; then
