@@ -1091,21 +1091,76 @@ parse_vless_uri() {
     return 0
 }
 
-parse_proxy_uri() {
-    local expected=$1 uri=$2
+# Parse a supported share link and write one result object to the requested variable.
+# Result shape: {ok, type, name, config, error}. An expected type keeps the
+# existing menu-specific scheme errors while callers consume the same object.
+parse_share_link() {
+    local uri=$1 result_var=${2:-proxy_share_link_result_json} expected=${3:-}
+    local parser= proxy_type= status=0 parse_error= trimmed_uri
+
+    proxy_share_link_result_json=
     outbound_proxy_parse_error=
+    trimmed_uri=${uri#"${uri%%[![:space:]]*}"}
+    trimmed_uri=${trimmed_uri%"${trimmed_uri##*[![:space:]]}"}
+
     case $expected in
     ss)
-        parse_ss_uri "$uri"
+        parser=parse_ss_uri
+        proxy_type=shadowsocks
         ;;
     vless)
-        parse_vless_uri "$uri"
+        parser=parse_vless_uri
+        proxy_type=vless
+        ;;
+    '')
+        case $trimmed_uri in
+        ss://*)
+            parser=parse_ss_uri
+            proxy_type=shadowsocks
+            ;;
+        vless://*)
+            parser=parse_vless_uri
+            proxy_type=vless
+            ;;
+        *)
+            outbound_proxy_parse_error="仅支持单条 ss:// 或 vless:// 分享链接"
+            status=1
+            ;;
+        esac
         ;;
     *)
         outbound_proxy_parse_error="不支持的代理出站类型"
-        return 1
+        status=1
         ;;
     esac
+
+    if ((status == 0)) && ! "$parser" "$uri"; then
+        status=1
+    fi
+    if ((status == 0)); then
+        proxy_share_link_result_json=$(jq -cn \
+            --arg type "$proxy_type" \
+            --arg name "$outbound_proxy_name" \
+            --argjson config "$outbound_proxy_config_json" \
+            '{ok:true,type:$type,name:$name,config:$config,error:null}') || {
+            outbound_proxy_parse_error="无法构造分享链接解析结果"
+            status=1
+        }
+    fi
+    if ((status != 0)); then
+        parse_error=${outbound_proxy_parse_error:-分享链接格式或参数无效}
+        proxy_share_link_result_json=$(jq -cn \
+            --arg type "$proxy_type" \
+            --arg error "$parse_error" \
+            '{ok:false,type:$type,name:"",config:null,error:$error}') || return 1
+    fi
+    printf -v "$result_var" '%s' "$proxy_share_link_result_json"
+    ((status == 0))
+}
+
+parse_proxy_uri() {
+    local expected=$1 uri=$2 result_var=${3:-proxy_share_link_result_json}
+    parse_share_link "$uri" "$result_var" "$expected"
 }
 
 parse_ss_uri() {
