@@ -332,39 +332,22 @@ render_runtime_node_outbound_modes() {
         fi
 
         if (( batch_ok == 1 && ${#meta_unique_files[@]} > 0 )); then
-            mapfile -d '' -t meta_fields < <(jq -j '
+            mapfile -d '' -t meta_fields < <(jq -j "${_outbound_proxy_jq_defs}"'
                 if type != "object" then error("not object") else . end
                 | (if .outbound_mode == null or .outbound_mode == false then "" elif (.outbound_mode | type == "string") then .outbound_mode else (.outbound_mode | tojson) end) as $mode
                 | (if has("outbound_mode") and (.outbound_mode | type == "string" and length > 0) then "1" else "0" end) as $has_mode
                 | if has("outbound_proxy") then
                     .outbound_proxy as $op
-                    | if ($op | type == "object")
-                        and ($op.name | type == "string")
-                        and ($op.config | type == "object")
-                        and ($op.config.type == "shadowsocks" or $op.config.type == "vless")
-                        and ($op.config.server | type == "string" and length > 0)
-                        and ($op.config.server_port | type == "number" and . >= 1 and . <= 65535 and floor == .)
-                        and (($op.config | has("tag") or has("detour")) | not)
-                        and ($op.config.type != "shadowsocks" or
-                            (($op.config.method | type == "string" and length > 0)
-                             and ($op.config.password | type == "string" and length > 0)))
-                        and ($op.config.type != "vless" or
-                            ($op.config.uuid | type == "string" and length > 0))
+                    | if ($op | outbound_proxy_valid)
                       then
                         [input_filename, "ok", $mode, $has_mode, $op.config.type, $op.config.server, "", "", ($op.config | tojson)]
                       else
                         [input_filename, "bad", $mode, $has_mode, "", "", "", "", ""]
                       end
                   elif $mode == "SS 出站" or has("outbound_ss_server") then
-                    (if .outbound_ss_server == null or .outbound_ss_server == false then "" else (.outbound_ss_server | tostring) end) as $server
-                    | (if .outbound_ss_port == null or .outbound_ss_port == false then "" else (.outbound_ss_port | tostring) end) as $port
-                    | (if .outbound_ss_method == null or .outbound_ss_method == false then "" else (.outbound_ss_method | tostring) end) as $method
-                    | (if .outbound_ss_password == null or .outbound_ss_password == false then "" else (.outbound_ss_password | tostring) end) as $password
-                    | if $server != "" and ($port | test("^0*[1-9][0-9]{0,4}$")) and $method != "" and $password != ""
-                        and (($port | tonumber) >= 1 and ($port | tonumber) <= 65535)
-                      then
-                        ({type:"shadowsocks",server:$server,server_port:($port | tonumber),method:$method,password:$password}) as $cfg
-                        | [input_filename, "legacy_candidate", $mode, $has_mode, "shadowsocks", $server, $method, $password, ($cfg | tojson)]
+                    (. | legacy_ss_fields) as $legacy
+                    | if $legacy != null then
+                        [input_filename, "legacy_candidate", $mode, $has_mode, "shadowsocks", $legacy.server, $legacy.method, $legacy.password, ($legacy.cfg | tojson)]
                       else
                         [input_filename, "bad", $mode, $has_mode, "", "", "", "", ""]
                       end

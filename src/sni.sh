@@ -808,16 +808,20 @@ _sni_prepare_ranked_candidates() {
     sni_speedtest_rank_groups "$region"
 }
 
-# Non-TTY no-argument flow: rank the pools, then quad-check the lowest-RTT
-# candidate without ever waiting for input.
-sni_check_auto() {
-    local domain
+_sni_prepare_ranked_for_check() {
     _sni_prepare_ranked_candidates
     if ((${#_sni_rank_domains[@]} == 0)); then
         msg '\n候选池测速全部未命中：当前地区本土池与全球兜底池均无通过 SNI 本地快筛的域名。'
         return 1
     fi
     sni_render_ranked_candidates
+}
+
+# Non-TTY no-argument flow: rank the pools, then quad-check the lowest-RTT
+# candidate without ever waiting for input.
+sni_check_auto() {
+    local domain
+    _sni_prepare_ranked_for_check || return 1
     domain=${_sni_rank_domains[0]}
     msg "\n自动选择延迟最低的候选: $domain（${_sni_rank_rtts[0]} ms）"
     sni_quad_check "$domain"
@@ -827,12 +831,7 @@ sni_check_auto() {
 # number, the default #1, or any custom domain until 0 exits.
 sni_check_interactive() {
     local choice domain
-    _sni_prepare_ranked_candidates
-    if ((${#_sni_rank_domains[@]} == 0)); then
-        msg '\n候选池测速全部未命中：当前地区本土池与全球兜底池均无通过 SNI 本地快筛的域名。'
-        return 1
-    fi
-    sni_render_ranked_candidates
+    _sni_prepare_ranked_for_check || return 1
     while :; do
         printf '\n请输入编号（回车默认 1），或直接输入自定义域名（0 退出）: '
         form_read -r choice || return 1

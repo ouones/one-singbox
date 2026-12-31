@@ -17,6 +17,13 @@ relay_info_show() {
     fi
 }
 
+_relay_local_port_available() {
+    local local_port=$1
+    [[ $(is_test port_used "$local_port") ]] && { err "本地端口 ($local_port) 已被占用."; return 1; }
+    config_port_used "$local_port" && { err "本地端口 ($local_port) 已被现有配置占用."; return 1; }
+    return 0
+}
+
 relay_add() {
     local local_port=${1-} remote_addr=${2-} remote_port=${3-} relay_note= interactive_add=0 raw_note=
     if (($# >= 4)); then
@@ -37,8 +44,7 @@ relay_add() {
     fi
     local_port=$(echo "$local_port" | tr -d ' ')
     [[ $(is_test port "$local_port") ]] || { err "($local_port) 不是一个有效的端口."; return 1; }
-    [[ $(is_test port_used "$local_port") ]] && { err "本地端口 ($local_port) 已被占用."; return 1; }
-    config_port_used "$local_port" && { err "本地端口 ($local_port) 已被现有配置占用."; return 1; }
+    _relay_local_port_available "$local_port" || return 1
 
     if [[ ! $remote_addr ]]; then
         interactive_add=1
@@ -64,8 +70,10 @@ relay_add() {
     local relay_file="$is_conf_dir/relay-${local_port}.json"
     local tmp_file
     shared_config_lock || { err "${shared_config_error:-无法获取公共配置锁}"; return 1; }
-    [[ $(is_test port_used "$local_port") ]] && { shared_config_unlock; err "本地端口 ($local_port) 已被占用."; return 1; }
-    config_port_used "$local_port" && { shared_config_unlock; err "本地端口 ($local_port) 已被现有配置占用."; return 1; }
+    if ! _relay_local_port_available "$local_port"; then
+        shared_config_unlock
+        return 1
+    fi
     tmp_file=$(mktemp "$is_conf_dir/.relay-XXXXXX") || { shared_config_unlock; err "无法创建端口转发临时配置文件."; return 1; }
 
     local relay_inbound

@@ -1,17 +1,8 @@
 #!/usr/bin/env bash
 set -o pipefail
 
-repo_root=$(cd "$(dirname "$0")" && pwd)
-workdir=$(mktemp -d)
-cleanup() {
-    rm -rf "$workdir"
-}
-trap cleanup EXIT
-
-fail() {
-    echo "FAIL: $*" >&2
-    exit 1
-}
+. "$(dirname "$0")/tests-common.sh"
+init_test_env
 
 fake_core="$workdir/fake-sing-box"
 cat >"$fake_core" <<'FAKE_CORE'

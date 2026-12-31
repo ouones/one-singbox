@@ -5,6 +5,8 @@ set -o pipefail
 
 repo_root=$(cd "$(dirname "$0")" && pwd)
 core_file="$repo_root/src/core.sh"
+. "$(dirname "$0")/tests-common.sh"
+export -f init_core_case
 
 fail() {
     echo "FAIL: $*" >&2
@@ -14,12 +16,7 @@ fail() {
 # Enter accepts the "回车默认" encryption method in both add and change flows.
 CORE_FILE=$core_file timeout 60 bash <<'CASE' || exit 1
 source "$CORE_FILE"
-case_dir=$(mktemp -d)
-trap 'rm -rf "$case_dir"' EXIT
-is_core_dir=$case_dir/core
-is_conf_dir=$case_dir/conf
-is_core_bin=/bin/true
-mkdir -p "$is_core_dir" "$is_conf_dir"
+init_core_case
 ask() { printf 'unexpected ask prompt\n'; }
 info() {
     is_config_file=node.json
@@ -112,12 +109,7 @@ CASE
 # Hysteria2 / AnyTLS change menus must not offer the unsupported username item.
 CORE_FILE=$core_file timeout 60 bash <<'CASE' || exit 1
 source "$CORE_FILE"
-case_dir=$(mktemp -d)
-trap 'rm -rf "$case_dir"' EXIT
-is_core_dir=$case_dir/core
-is_conf_dir=$case_dir/conf
-is_core_bin=/bin/true
-mkdir -p "$is_core_dir" "$is_conf_dir"
+init_core_case
 is_dont_get_ip=1
 
 for protocol in hysteria2 anytls; do

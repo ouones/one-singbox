@@ -1,17 +1,8 @@
 #!/usr/bin/env bash
 set -o pipefail
 
-repo_root=$(cd "$(dirname "$0")" && pwd)
-workdir=$(mktemp -d)
-cleanup() {
-    rm -rf "$workdir"
-}
-trap cleanup EXIT
-
-fail() {
-    echo "FAIL: $*" >&2
-    exit 1
-}
+. "$(dirname "$0")/tests-common.sh"
+init_test_env
 
 setup_entry_fixture() {
     local case_name=$1
@@ -22,18 +13,7 @@ setup_entry_fixture() {
     local sh_dir="$root/etc/sing-box/sh"
     local entry="$sh_dir/sing-box.sh"
 
-    mkdir -p "$sh_dir/src" "$root/etc/sing-box/bin" "$root/etc/sing-box/conf/.quan-meta" \
-        "$root/usr/local/bin" "$root/var/log/sing-box" "$case_dir/bin"
-    cp -R "$repo_root/src/." "$sh_dir/src/"
-    cp "$repo_root/sing-box.sh" "$entry"
-    sed -i "s|^\. /etc/sing-box/sh/src/init.sh$|. $sh_dir/src/init.sh|" "$entry"
-    sed -i \
-        -e "s|^is_core_dir=/etc/|is_core_dir=$root/etc/|" \
-        -e "s|^is_log_dir=/var/log/|is_log_dir=$root/var/log/|" \
-        -e "s|^is_sh_bin=/usr/local/bin/|is_sh_bin=$root/usr/local/bin/|" \
-        -e "s|^is_caddy_dir=/etc/caddy$|is_caddy_dir=$root/etc/caddy|" \
-        "$sh_dir/src/init.sh"
-    chmod +x "$entry"
+    setup_entry_install "$repo_root" "$root" "$case_dir/bin"
 
     printf '{"log":{"level":"info"},"outbounds":[{"tag":"direct","type":"direct"}]}\n' >"$root/etc/sing-box/config.json"
 

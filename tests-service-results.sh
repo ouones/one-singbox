@@ -1,14 +1,8 @@
 #!/usr/bin/env bash
 set -o pipefail
 
-repo_root=$(cd "$(dirname "$0")" && pwd)
-workdir=$(mktemp -d)
-trap 'rm -rf "$workdir"' EXIT
-
-fail() {
-    echo "FAIL: $*" >&2
-    exit 1
-}
+. "$(dirname "$0")/tests-common.sh"
+init_test_env
 
 setup_entry_env() {
     local name=$1 mode=$2
@@ -18,18 +12,7 @@ setup_entry_env() {
     local entry="$sh_dir/sing-box.sh"
     local bin_dir="$case_dir/bin"
 
-    mkdir -p "$sh_dir/src" "$root/etc/sing-box/bin" "$root/etc/sing-box/conf/.quan-meta" \
-        "$root/usr/local/bin" "$root/var/log/sing-box" "$bin_dir"
-    cp -R "$repo_root/src/." "$sh_dir/src/"
-    cp "$repo_root/sing-box.sh" "$entry"
-    sed -i "s|^\. /etc/sing-box/sh/src/init.sh$|. $sh_dir/src/init.sh|" "$entry"
-    sed -i \
-        -e "s|^is_core_dir=/etc/|is_core_dir=$root/etc/|" \
-        -e "s|^is_log_dir=/var/log/|is_log_dir=$root/var/log/|" \
-        -e "s|^is_sh_bin=/usr/local/bin/|is_sh_bin=$root/usr/local/bin/|" \
-        -e "s|^is_caddy_dir=/etc/caddy$|is_caddy_dir=$root/etc/caddy|" \
-        "$sh_dir/src/init.sh"
-    chmod +x "$entry"
+    setup_entry_install "$repo_root" "$root" "$bin_dir"
 
     cat >"$root/etc/sing-box/bin/sing-box" <<'FAKE_CORE'
 #!/usr/bin/env bash
