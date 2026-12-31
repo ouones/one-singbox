@@ -198,7 +198,9 @@ sb update core
 
 `sb update sh` 更新管理脚本，`sb update core` 更新内核。安装 Caddy 后可使用 `sb update caddy` 更新 Caddy。版本信息可通过 `sb version` 查看；如需调用内核，使用 `sb bin`，例如 `sb bin version`。
 
-`sb import` 是导入本机 xray / v2ray 脚本配置的入口，不是任意客户端配置导入器。修复、重装等进阶命令见 `sb help`。
+one-singbox 最低支持 sing-box 内核 **1.14.0**；低于该版本时脚本会拒绝运行，请先执行 `sb update core` 升级。
+
+修复、重装等进阶命令见 `sb help`。
 
 ## 二维码与分享
 

@@ -9,11 +9,8 @@ is_dns_list=(
 )
 dns_set() {
     local candidate_config= is_interactive= is_dns_use_bak= dns_choice_status= dns_impact=
-    local is_dns_new= is_dns_type= config_locked=
+    local is_dns_type= config_locked=
     [[ ! $1 ]] && is_interactive=1
-    if [[ $(echo -e "1.11.99\n$is_core_ver" | sort -V | head -n1) == '1.11.99' ]]; then
-        is_dns_new=1
-    fi
     # 从哪里来就回哪里去：取消自定义输入或系统影响确认时退回「选择 DNS」。
     while :; do
         is_dns_use=
@@ -78,7 +75,7 @@ dns_set() {
         fi
         break
     done
-    if [[ $is_dns_use != "none" && $is_dns_new ]]; then
+    if [[ $is_dns_use != "none" ]]; then
         dns_set_server "$is_dns_use" || return 1
     fi
     shared_config_lock || {
@@ -93,13 +90,9 @@ dns_set() {
     }
     if [[ $is_dns_use == "none" ]]; then
         jq '. | .dns = {} | del(.route.default_domain_resolver)' "$is_config_json" >"$candidate_config"
-    elif [[ $is_dns_new ]]; then
+    else
         jq --arg dns_type "$is_dns_type" --arg dns_server "$is_dns_use" \
             '. | .dns.servers = [{tag: "dns", type: $dns_type, server: $dns_server, domain_resolver: "local"}, {tag: "local", type: "local"}] | .route.default_domain_resolver = "dns"' \
-            "$is_config_json" >"$candidate_config"
-    else
-        jq --arg dns_server "$is_dns_use" \
-            '.dns.servers = [{address: $dns_server, address_resolver: "local"}, {tag: "local", address: "local"}]' \
             "$is_config_json" >"$candidate_config"
     fi
     if [[ $? -ne 0 || ! -s $candidate_config ]] || ! jq -e 'type == "object"' "$candidate_config" >/dev/null 2>&1; then
