@@ -596,8 +596,8 @@ current_outbound_mode_display() {
 # the cached proxy when one exists, and 0/q return the caller to the exit-mode
 # selection (exit code 2).
 read_proxy_link() {
-    local out_var=$1 proxy_type=$2 label=$3 can_reuse=$4
-    local IFS= link= link_prompt= parse_error=
+    local out_var=$1 proxy_type=$2 label=$3 can_reuse=$4 result_var=${5:-proxy_share_link_result_json}
+    local IFS= link= link_prompt= parse_error= parsed_result_json=
     if [[ $can_reuse == 1 ]]; then
         link_prompt="请输入 $label 分享链接 (回车保留当前配置；输入内容隐藏):"
     else
@@ -622,15 +622,19 @@ read_proxy_link() {
             continue
             ;;
         esac
-        if parse_proxy_uri "$proxy_type" "$link"; then
+        if parse_share_link "$link" parsed_result_json "$proxy_type"; then
             msg "已接收分享链接（输入内容已隐藏）。"
             printf -v "$out_var" '%s' "$link"
+            printf -v "$result_var" '%s' "$parsed_result_json"
             return 0
         fi
-        if [[ $proxy_type == ss ]]; then
-            parse_error=${outbound_proxy_parse_error:-SS 链接格式或参数无效，请检查地址、端口和加密方式.}
-        else
-            parse_error=${outbound_proxy_parse_error:-VLESS 链接格式或参数无效}
+        parse_error=$(jq -r '.error // empty' <<<"$parsed_result_json" 2>/dev/null)
+        if [[ ! $parse_error ]]; then
+            if [[ $proxy_type == ss ]]; then
+                parse_error='SS 链接格式或参数无效，请检查地址、端口和加密方式.'
+            else
+                parse_error='VLESS 链接格式或参数无效'
+            fi
         fi
         msg "$is_err $parse_error"
         msg "可重新粘贴 $label 分享链接，或输入 0 返回选择节点出站方式。"
@@ -639,6 +643,7 @@ read_proxy_link() {
 
 edit_node_outbound_mode() {
     local metadata_file proxy_config= proxy_name= proxy_json= current_proxy_type outbound_status link_status
+    local parse_result_json=
     local can_reuse= link_used=
     while :; do
         printf '\n当前节点出站方式: %s\n' "$(current_outbound_mode_display "$is_config_file")"
@@ -668,12 +673,12 @@ edit_node_outbound_mode() {
             if [[ $is_outbound_mode == 'SS 出站' ]]; then
                 can_reuse=
                 [[ $current_proxy_type == shadowsocks ]] && can_reuse=1
-                read_proxy_link is_outbound_ss_uri ss Shadowsocks "$can_reuse"
+                read_proxy_link is_outbound_ss_uri ss Shadowsocks "$can_reuse" parse_result_json
                 link_status=$?
             else
                 can_reuse=
                 [[ $current_proxy_type == vless ]] && can_reuse=1
-                read_proxy_link is_outbound_vless_uri vless VLESS "$can_reuse"
+                read_proxy_link is_outbound_vless_uri vless VLESS "$can_reuse" parse_result_json
                 link_status=$?
             fi
             if [[ $link_status == 2 ]]; then
@@ -687,8 +692,8 @@ edit_node_outbound_mode() {
                 link_used=1
             fi
             if [[ $link_used ]]; then
-                proxy_config=$outbound_proxy_config_json
-                proxy_name=$outbound_proxy_name
+                proxy_config=$(jq -c '.config' <<<"$parse_result_json")
+                proxy_name=$(jq -r '.name // empty' <<<"$parse_result_json")
             fi
         fi
         apply_node_outbound_mode "$is_config_file" "$is_outbound_mode" "$proxy_config" "$proxy_name" || { err "$outbound_apply_error"; return 1; }
