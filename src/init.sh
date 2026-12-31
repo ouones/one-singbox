@@ -280,7 +280,9 @@ init_entry() {
     ip | get-port | ssss | ss2022 | __post-update)
         ;;
     relay)
-        [[ ${2:-} == list ]] || require_min_core_version || exit 1
+        if [[ ${2:-${args[1]:-}} != list ]]; then
+            require_min_core_version || exit 1
+        fi
         ;;
     *) require_min_core_version || exit 1 ;;
     esac
