@@ -94,29 +94,28 @@ if [[ ${is_core_defer_modules:-0} != 1 ]]; then
 fi
 
 protocol_list=(
-    TUIC
-    Trojan
-    Hysteria2
-    VMess-WS
-    VMess-TCP
-    VMess-HTTP
-    VMess-QUIC
-    Shadowsocks
-    VMess-H2-TLS
-    VMess-WS-TLS
-    VLESS-H2-TLS
-    VLESS-WS-TLS
-    Trojan-H2-TLS
-    Trojan-WS-TLS
-    VMess-HTTPUpgrade-TLS
-    VLESS-HTTPUpgrade-TLS
-    Trojan-HTTPUpgrade-TLS
     VLESS-REALITY
     VLESS-HTTP2-REALITY
-    AnyTLS
-    # Direct
-    Socks
+    VLESS-WS-TLS
+    VLESS-HTTP2-TLS
+    VLESS-HTTPUpgrade-TLS
+    Shadowsocks
+    Trojan
+    Trojan-WS-TLS
+    Trojan-HTTP2-TLS
+    Trojan-HTTPUpgrade-TLS
+    VMess-TCP
+    VMess-WS
+    VMess-HTTP
+    VMess-QUIC
+    VMess-WS-TLS
+    VMess-HTTP2-TLS
+    VMess-HTTPUpgrade-TLS
     Snell
+    AnyTLS
+    TUIC
+    Hysteria2
+    SOCKS5
 )
 ss_method_list=(
     aes-128-gcm
@@ -130,66 +129,66 @@ ss_method_list=(
 mainmenu=(
     "节点管理"
     "端口转发"
-    "内核管理"
-    "更新"
-    "系统设置"
-    "帮助反馈"
+    "内核服务"
+    "软件更新"
+    "系统工具"
+    "帮助与反馈"
     "关于"
     "卸载"
 )
 info_list=(
-    "协议 (protocol)"
-    "地址 (address)"
-    "端口 (port)"
-    "用户 ID (UUID)"
-    "传输方式 (network)"
-    "传输类型 (type)"
-    "主机名 (host)"
-    "路径 (path)"
-    "传输层安全 (TLS)"
-    "应用层协议协商 (Alpn)"
-    "密码 (password)"
-    "加密方式 (encryption)"
+    "协议（protocol）"
+    "地址（address）"
+    "端口（port）"
+    "用户 ID（UUID）"
+    "传输方式（network）"
+    "传输类型（type）"
+    "主机名（host）"
+    "路径（path）"
+    "传输层安全（TLS）"
+    "应用层协议协商（ALPN）"
+    "密码（password）"
+    "加密方式（encryption）"
     "分享链接"
     "目标地址"
     "目标端口"
-    "流控 (flow)"
-    "SNI (serverName)"
-    "指纹 (Fingerprint)"
-    "公钥 (Public key)"
+    "流控（flow）"
+    "SNI（serverName）"
+    "指纹（fingerprint）"
+    "公钥（public_key）"
     "用户名"
-    "跳过证书验证 (allowInsecure)"
-    "拥塞控制算法 (congestion_control)"
-    "版本 (version)"
+    "跳过证书验证（allowInsecure）"
+    "拥塞控制（congestion_control）"
+    "Snell 版本（version）"
     "PSK"
-    "混淆模式 (obfs_mode)"
-    "运行模式 (mode)"
-    "出口方式"
+    "Snell 混淆模式（obfs_mode）"
+    "Snell 运行模式（mode）"
+    "节点出站"
     "备注"
 )
 change_labels=(
-    "协议|更改协议"
-    "监听端口|更改端口"
-    "域名|更改域名"
-    "路径|更改路径"
-    "密码|更改密码"
-    "UUID|更改 UUID"
-    "加密方式|更改加密方式"
-    "目标地址|更改目标地址"
-    "目标端口|更改目标端口"
-    "密钥|更改密钥"
-    "SNI|更改 SNI (serverName)"
-    "反向代理域名|更改反向代理目标域名"
-    "用户名|更改用户名"
-    "节点名称|更改节点名称"
-    "出口方式|更改节点出站方式"
-    "分享地址|更改分享地址"
-    "查看分享链接|查看分享链接"
-    "PSK|更改 PSK"
-    "Snell 版本|更改 Snell 版本"
-    "混淆模式|更改 Snell 混淆模式"
-    "运行模式|更改 Snell 运行模式"
-    "备注|更改备注"
+    "更换协议"
+    "更改监听端口"
+    "更改域名"
+    "更改路径"
+    "更改密码"
+    "更改 UUID"
+    "更改加密方式"
+    "更改目标地址"
+    "更改目标端口"
+    "更改密钥"
+    "更改 SNI"
+    "更改反向代理域名"
+    "更改用户名"
+    "更改节点名称"
+    "更改节点出站方式"
+    "更改分享地址"
+    "查看分享链接"
+    "更改 PSK"
+    "更改 Snell 版本"
+    "更改 Snell 混淆模式"
+    "更改 Snell 运行模式"
+    "更改备注"
 )
 # shuf fallback for systems without shuf (e.g., Alpine BusyBox)
 if ! type -P shuf &>/dev/null; then
@@ -215,6 +214,21 @@ msg() {
 
 msg_ul() {
     echo -e "\e[4m$*\e[0m"
+}
+
+# Display width for CJK-aware padding: ASCII counts 1, other characters count 2.
+_display_width() {
+    local s=$1 i byte width=0
+    local LC_ALL=C
+    for ((i = 0; i < ${#s}; i++)); do
+        byte=$(printf '%d' "'${s:i:1}")
+        if ((byte < 128)); then
+            width=$((width + 1))
+        elif ((byte >= 192)); then
+            width=$((width + 2))
+        fi
+    done
+    printf '%s' "$width"
 }
 
 # Read interactive input. During a menu operation the operation subprocess exits
@@ -366,7 +380,7 @@ ask() {
         is_ask_set=ss_method
         ;;
     set_outbound_mode)
-        is_tmp_list=("IPv6 优先" "IPv4 优先" "仅 IPv4" "仅 IPv6" "Shadowsocks 出口" "VLESS 出口")
+        is_tmp_list=("IPv6 优先" "IPv4 优先" "仅 IPv4" "仅 IPv6" "Shadowsocks 代理出站" "VLESS 代理出站")
         outbound_display=$(current_outbound_mode_display "$is_config_file")
         is_ask_set=is_outbound_mode
         ;;
@@ -387,9 +401,9 @@ ask() {
     *pass* | *psk* | *private_key* | *uuid* | *token* | *secret*) is_secret_input=1 ;;
     esac
     if [[ $is_ask_set == is_outbound_mode ]]; then
-        printf '\n当前出口方式: %s\n' "$outbound_display"
-        msg "直连可选 V6 优先、V4 优先、仅 V4 或仅 V6；代理出口可选 Shadowsocks 或 VLESS。"
-        printf '\n选择出口方式:\n'
+        printf '\n当前节点出站方式: %s\n' "$outbound_display"
+        msg "直连可选 IPv6 优先、IPv4 优先、仅 IPv4 或仅 IPv6；代理出站可选 Shadowsocks 或 VLESS。"
+        printf '\n选择节点出站方式:\n'
     else
         msg "$is_opt_msg"
     fi
@@ -505,16 +519,28 @@ select_ss_method() {
 
 select_snell_mode() {
     local prompt=$1 status
-    menu_select parent is_new_snell_mode "$prompt" default unshaped unsafe-raw
+    menu_select parent is_new_snell_mode "$prompt" \
+        "default（默认，推荐）" "unshaped（减少填充）" "unsafe-raw（裸传输，仅可信线路）"
     status=$?
-    return "$status"
+    [[ $status == 0 ]] || return "$status"
+    case $is_new_snell_mode in
+    default*) is_new_snell_mode=default ;;
+    unshaped*) is_new_snell_mode=unshaped ;;
+    unsafe-raw*) is_new_snell_mode=unsafe-raw ;;
+    esac
+    return 0
 }
 
 select_snell_obfs_mode() {
     local prompt=$1 status
-    menu_select parent is_new_snell_obfs_mode "$prompt" none http
+    menu_select parent is_new_snell_obfs_mode "$prompt" "none（不混淆）" "http（HTTP 混淆）"
     status=$?
-    return "$status"
+    [[ $status == 0 ]] || return "$status"
+    case $is_new_snell_obfs_mode in
+    none*) is_new_snell_obfs_mode=none ;;
+    http*) is_new_snell_obfs_mode=http ;;
+    esac
+    return 0
 }
 
 current_outbound_mode_display() {
@@ -592,7 +618,7 @@ read_proxy_link() {
                 printf -v "$out_var" '%s' ''
                 return 0
             fi
-            msg "$is_err 没有可复用的 $label 配置，请粘贴 $label 分享链接（输入 0 返回选择出口方式）。"
+            msg "$is_err 没有可复用的 $label 配置，请粘贴 $label 分享链接（输入 0 返回选择节点出站方式）。"
             continue
             ;;
         esac
@@ -607,7 +633,7 @@ read_proxy_link() {
             parse_error=${outbound_proxy_parse_error:-VLESS 链接格式或参数无效}
         fi
         msg "$is_err $parse_error"
-        msg "可重新粘贴 $label 分享链接，或输入 0 返回选择出口方式。"
+        msg "可重新粘贴 $label 分享链接，或输入 0 返回选择节点出站方式。"
     done
 }
 
@@ -615,9 +641,9 @@ edit_node_outbound_mode() {
     local metadata_file proxy_config= proxy_name= proxy_json= current_proxy_type outbound_status link_status
     local can_reuse= link_used=
     while :; do
-        printf '\n当前出口方式: %s\n' "$(current_outbound_mode_display "$is_config_file")"
-        msg "直连可选 V6 优先、V4 优先、仅 V4 或仅 V6；代理出口可选 Shadowsocks 或 VLESS。"
-        menu_select parent is_outbound_mode "\n选择出口方式:\n" "IPv6 优先" "IPv4 优先" "仅 IPv4" "仅 IPv6" "Shadowsocks 出口" "VLESS 出口"
+        printf '\n当前节点出站方式: %s\n' "$(current_outbound_mode_display "$is_config_file")"
+        msg "直连可选 IPv6 优先、IPv4 优先、仅 IPv4 或仅 IPv6；代理出站可选 Shadowsocks 或 VLESS。"
+        menu_select parent is_outbound_mode "\n选择节点出站方式:\n" "IPv6 优先" "IPv4 优先" "仅 IPv4" "仅 IPv6" "Shadowsocks 代理出站" "VLESS 代理出站"
         outbound_status=$?
         [[ $outbound_status == 2 ]] && return 2
         [[ $outbound_status == 0 ]] || return 1
@@ -626,8 +652,8 @@ edit_node_outbound_mode() {
         'IPv4 优先') is_outbound_mode='V4优先' ;;
         '仅 IPv4') is_outbound_mode='仅V4' ;;
         '仅 IPv6') is_outbound_mode='仅V6' ;;
-        'Shadowsocks 出口') is_outbound_mode='SS 出站' ;;
-        'VLESS 出口') is_outbound_mode='VLESS 出站' ;;
+        'Shadowsocks 代理出站') is_outbound_mode='SS 出站' ;;
+        'VLESS 代理出站') is_outbound_mode='VLESS 出站' ;;
         esac
         proxy_config=
         proxy_name=
@@ -651,7 +677,7 @@ edit_node_outbound_mode() {
                 link_status=$?
             fi
             if [[ $link_status == 2 ]]; then
-                msg "\n已返回选择出口方式。\n"
+                msg "\n已返回选择节点出站方式。\n"
                 continue
             fi
             [[ $link_status == 0 ]] || return 1
@@ -958,7 +984,7 @@ change() {
                 if [[ $is_change_id == 'full' ]]; then
                     [[ $3 ]] && is_change_msg="更改多个参数" || is_change_msg=
                 else
-                    is_change_msg=${change_labels[$is_change_id]#*|}
+                    is_change_msg=${change_labels[$is_change_id]}
                 fi
                 if [[ $is_change_msg ]]; then
                     _green "\n快速执行: $is_change_msg"
@@ -984,11 +1010,22 @@ change() {
         while :; do
             # if not prefer args, show change list and then get change id.
             if [[ ! $is_change_id ]]; then
-                is_tmp_list=()
-                for v in "${is_can_change[@]}"; do
-                    is_tmp_list+=("${change_labels[$v]%%|*}")
+                local -a change_menu_ids=() change_menu_labels=()
+                local change_candidate change_menu_order
+                change_menu_order=(21 13 14 15 16 1 2 3 10 9 5 4 6 17 18 19 20 12 7 8 11 0)
+                for change_candidate in "${change_menu_order[@]}"; do
+                    for v in "${is_can_change[@]}"; do
+                        [[ $v == "$change_candidate" ]] || continue
+                        change_menu_ids+=("$v")
+                        if [[ $v == 0 ]]; then
+                            change_menu_labels+=("$(_red "${change_labels[$v]}")")
+                        else
+                            change_menu_labels+=("${change_labels[$v]}")
+                        fi
+                        break
+                    done
                 done
-                menu_select parent is_change_str "\n请选择更改:\n" "${is_tmp_list[@]}"
+                menu_select parent is_change_str "\n请选择更改:\n" "${change_menu_labels[@]}"
                 change_choice_status=$?
                 if [[ $change_choice_status == 2 ]]; then
                     [[ $change_node_picked ]] || return 2
@@ -1002,7 +1039,7 @@ change() {
                     continue 2
                 fi
                 [[ $change_choice_status == 0 ]] || return 1
-                is_change_id=${is_can_change[$REPLY - 1]}
+                is_change_id=${change_menu_ids[REPLY - 1]}
             fi
             case $is_change_id in
             full)
@@ -1467,11 +1504,11 @@ del() {
 uninstall() {
     local uninstall_scope="将删除 sing-box 程序、服务和配置，日志维护服务及日志，以及 one-singbox 程序、脚本和快捷命令" uninstall_choice_status
     if [[ $is_caddy ]]; then
-        menu_select parent is_do_uninstall "\n请选择卸载范围:\n" "卸载内核和脚本" "全部卸载"
+        menu_select parent is_do_uninstall "\n请选择卸载范围:\n" "仅卸载内核与脚本（保留 Caddy）" "全部卸载（含 Caddy）"
         uninstall_choice_status=$?
         [[ $uninstall_choice_status == 2 ]] && return 2
         [[ $uninstall_choice_status == 0 ]] || return 1
-        if [[ $is_do_uninstall == '全部卸载' ]]; then
+        if [[ $is_do_uninstall == '全部卸载（含 Caddy）' ]]; then
             confirm_exact_yes "$uninstall_scope；还将删除 Caddy 服务、程序及整个 /etc/caddy 安装和配置目录。确认卸载" || { msg "已取消卸载。"; return 2; }
         else
             confirm_exact_yes "$uninstall_scope。Caddy 服务、程序及 /etc/caddy 安装和配置目录保留，不删除。确认卸载" || { msg "已取消卸载。"; return 2; }
@@ -1491,7 +1528,7 @@ uninstall() {
     fi
     sed -i "/$is_core/d" /root/.bashrc
     # uninstall caddy only when the full-removal scope was selected
-    if [[ $is_do_uninstall == '全部卸载' ]]; then
+    if [[ $is_do_uninstall == '全部卸载（含 Caddy）' ]]; then
         manage stop caddy &>/dev/null
         manage disable caddy &>/dev/null
         if [[ $is_systemd ]]; then
@@ -1628,15 +1665,23 @@ service_action_result() {
 
 # 选择添加节点使用的协议，供添加流程与「返回选择协议」复用。
 select_node_protocol() {
-    local protocol_status
-    is_tmp_list=("${protocol_list[@]}")
-    [[ $is_no_auto_tls ]] && {
+    local protocol_status protocol_index
+    if [[ $is_no_auto_tls ]]; then
         is_tmp_list=()
         for v in "${protocol_list[@]}"; do
             [[ $(grep -i "\-tls$" <<<"$v") ]] && is_tmp_list+=("$v")
         done
-    }
-    menu_select parent is_new_protocol "\n选择协议:\n" "${is_tmp_list[@]}"
+        menu_select parent is_new_protocol "\n选择协议:\n" "${is_tmp_list[@]}"
+    else
+        is_tmp_list=()
+        for protocol_index in "${!protocol_list[@]}"; do
+            case $protocol_index in
+            5 | 6 | 10 | 17) is_tmp_list+=('--') ;;
+            esac
+            is_tmp_list+=("${protocol_list[$protocol_index]}")
+        done
+        menu_select parent is_new_protocol "\n选择协议:\n" "${is_tmp_list[@]}"
+    fi
     protocol_status=$?
     return "$protocol_status"
 }
@@ -1659,7 +1704,7 @@ add() {
             is_new_protocol=VMess-${is_lower^^}
             ;;
         wss | h2 | hu | vws | vh2 | vhu | tws | th2 | thu)
-            is_new_protocol=$(sed -E "s/^V/VLESS-/;s/^T/Trojan-/;/^(W|H)/{s/^/VMess-/};s/WSS/WS/;s/HU/HTTPUpgrade/" <<<"${is_lower^^}")-TLS
+            is_new_protocol=$(sed -E "s/^V/VLESS-/;s/^T/Trojan-/;/^(W|H)/{s/^/VMess-/};s/WSS/WS/;s/HU/HTTPUpgrade/;s/H2/HTTP2/" <<<"${is_lower^^}")-TLS
             ;;
         r | reality)
             is_new_protocol=VLESS-REALITY
@@ -1685,16 +1730,23 @@ add() {
         anytls)
             is_new_protocol=AnyTLS
             ;;
-        socks)
-            is_new_protocol=Socks
+        socks*)
+            is_new_protocol=SOCKS5
             ;;
         snell)
             is_new_protocol=Snell
             ;;
         *)
-            for v in "${protocol_list[@]}"; do
-                [[ $(grep -E -i "^$is_lower$" <<<"$v") ]] && is_new_protocol=$v && break
-            done
+            case $is_lower in
+            vless-h2-tls) is_new_protocol=VLESS-HTTP2-TLS ;;
+            vmess-h2-tls) is_new_protocol=VMess-HTTP2-TLS ;;
+            trojan-h2-tls) is_new_protocol=Trojan-HTTP2-TLS ;;
+            esac
+            if [[ ! $is_new_protocol ]]; then
+                for v in "${protocol_list[@]}"; do
+                    [[ $(grep -E -i "^$is_lower$" <<<"$v") ]] && is_new_protocol=$v && break
+                done
+            fi
 
             [[ ! $is_new_protocol ]] && { err "无法识别 ($1), 请使用: $is_core add [protocol] [args... | auto]"; return 1; }
             ;;
@@ -1757,7 +1809,7 @@ add() {
         [[ $4 ]] && is_anytls_domain=$4
         is_add_opts="[port] [password] [domain]"
         ;;
-    socks)
+    socks*)
         is_socks=1
         is_use_port=$2
         is_use_socks_user=$3
@@ -1921,7 +1973,7 @@ add() {
             }
 
             case ${is_new_protocol,,} in
-            socks)
+            socks*)
                 # set user
                 [[ ! $is_socks_user ]] && ask string is_socks_user "输入用户名:"
                 # set password
@@ -2129,7 +2181,7 @@ get() {
             [[ $is_dont_auto_exit ]] && return 0
             is_file_display_list=()
             for is_cfg_item in "${is_all_json[@]}"; do
-                is_file_display_list+=("$(note_format_list_label "$is_cfg_item" "$is_cfg_item")")
+                is_file_display_list+=("$(node_list_label "$is_cfg_item")")
             done
             menu_select parent is_config_file "\n选择节点:\n" "${is_file_display_list[@]}"
             get_status=$?
@@ -2374,7 +2426,7 @@ get() {
 # show info
 info() {
     local info_target=${1:-${is_config_file:-$is_config_name}}
-    local info_status i a tt is_node_name is_vmess_url= is_quic_add= is_sha256= is_flow= is_net_type= is_insecure= is_type=
+    local info_status i is_node_name is_vmess_url= is_quic_add= is_sha256= is_flow= is_net_type= is_insecure= is_type=
     local -a is_info_show=() is_info_str=()
     is_surge_str=
     is_url=
@@ -2542,15 +2594,26 @@ info() {
         is_info_str+=("$info_note")
     fi
     [[ $is_dont_show_info || $is_gen || $is_dont_auto_exit ]] && return # dont show info
-    msg "-------------- $is_config_name -------------"
+    msg "------------- 节点信息：$is_node_name -------------"
+    msg "配置文件：${is_config_file:-$is_config_name}"
+    local -A info_values=()
+    local info_group info_id info_label info_pad info_group_printed info_groups_shown=0
     for ((i = 0; i < ${#is_info_show[@]}; i++)); do
-        a=${info_list[${is_info_show[$i]}]}
-        if [[ ${#a} -eq 11 || ${#a} -ge 13 ]]; then
-            tt='\t'
-        else
-            tt='\t\t'
-        fi
-        msg "$a $tt= \e[${is_color}m${is_info_str[$i]}\e[0m"
+        info_values[${is_info_show[$i]}]=${is_info_str[$i]}
+    done
+    for info_group in "0 1 2 3 19 10 13 14 26 27" "4 5 6 7 15 16 17 18 11 21 22 23 24 25 8 9 20"; do
+        info_group_printed=0
+        for info_id in $info_group; do
+            [[ ${info_values[$info_id]+set} ]] || continue
+            if ((info_group_printed == 0)); then
+                ((info_groups_shown++)) && msg
+                info_group_printed=1
+            fi
+            info_label=${info_list[$info_id]}
+            info_pad=$((32 - $(_display_width "$info_label")))
+            ((info_pad < 1)) && info_pad=1
+            msg "${info_label}$(printf '%*s' "$info_pad" '') = \e[${is_color}m${info_values[$info_id]}\e[0m"
+        done
     done
     if [[ $is_url ]]; then
         msg "------------- ${info_list[12]} -------------"
@@ -2700,12 +2763,35 @@ menu_action() {
 
 menu_select() {
     local menu_kind=$1 menu_var=$2 menu_prompt=$3 menu_has_parent= menu_default=${is_default_arg:-} menu_index menu_read_status
+    local menu_arg menu_has_groups= menu_item_count= menu_item_width=1 menu_render_line
+    local -a menu_items=() menu_render_lines=()
     shift 3
     [[ $menu_kind == parent ]] && menu_has_parent=1
+    for menu_arg in "$@"; do
+        if [[ $menu_arg == '--' ]]; then
+            menu_has_groups=1
+            menu_render_lines+=('')
+            continue
+        fi
+        menu_item_count=$((menu_item_count + 1))
+        menu_items+=("$menu_arg")
+        menu_render_lines+=("$menu_item_count|$menu_arg")
+    done
+    menu_item_width=${#menu_item_count}
     while :; do
         msg "$menu_prompt"
-        is_tmp_list=("$@")
-        show_list "${is_tmp_list[@]}"
+        is_tmp_list=("${menu_items[@]}")
+        if [[ $menu_has_groups ]]; then
+            for menu_render_line in "${menu_render_lines[@]}"; do
+                if [[ ! $menu_render_line ]]; then
+                    msg
+                    continue
+                fi
+                printf '%*d) %s\n' "$menu_item_width" "${menu_render_line%%|*}" "${menu_render_line#*|}"
+            done
+        else
+            show_list "${is_tmp_list[@]}"
+        fi
         if [[ $menu_has_parent ]]; then
             msg "0) 返回上级"
         else
@@ -2786,7 +2872,7 @@ node_menu_empty_state() {
 node_menu() {
     local menu_status
     while :; do
-        menu_select parent is_node_action "\n请选择节点操作:\n" "添加" "修改" "查看" "删除"
+        menu_select parent is_node_action "\n请选择节点操作:\n" "添加节点" "修改节点" "查看节点" "$(_red "删除节点")"
         menu_status=$?
         [[ $menu_status == 2 ]] && return
         [[ $menu_status == 0 ]] || return 1
@@ -2813,7 +2899,9 @@ node_menu() {
 service_menu() {
     local menu_status=0 action_status choice_status
     while :; do
-        menu_select parent is_service_action "\n请选择服务操作:\n" "状态" "启动" "停止" "重启" "日志"
+        core_status_read
+        msg "\n当前状态：$is_core_status（sing-box ${is_core_ver:-未知}）"
+        menu_select parent is_service_action "\n请选择内核服务操作:\n" "查看运行状态" "启动服务" "停止服务" "重启服务" "查看日志"
         choice_status=$?
         [[ $choice_status == 2 ]] && return "$menu_status"
         [[ $choice_status == 0 ]] || return 1
@@ -2822,6 +2910,7 @@ service_menu() {
             core_status_read
             msg "\nsing-box 内核：$is_core_status (版本 $is_core_ver)"
             [[ $is_caddy ]] && msg "Caddy：$is_caddy_status (版本 $is_caddy_ver)"
+            msg "服务状态仅反映服务管理器结果，不代表外网连通性。"
             menu_pause
             ;;
         2)
@@ -2854,9 +2943,11 @@ service_menu() {
 update_menu() {
     local choice_status
     while :; do
-        is_tmp_list=("更新 sing-box 内核" "更新脚本")
+        msg "\n当前版本：sing-box ${is_core_ver:-未知} · 脚本 ${is_sh_ver:-未知}"
+        [[ $is_caddy ]] && msg "Caddy：${is_caddy_ver:-未知}"
+        is_tmp_list=("更新 sing-box 内核" "更新 one-singbox 脚本")
         [[ $is_caddy ]] && is_tmp_list+=("更新 Caddy")
-        menu_select parent is_do_update "\n请选择要更新的软件:\n" "${is_tmp_list[@]}"
+        menu_select parent is_do_update "\n请选择要更新的组件:\n" "${is_tmp_list[@]}"
         choice_status=$?
         [[ $choice_status == 2 ]] && return
         [[ $choice_status == 0 ]] || return 1
@@ -2877,8 +2968,8 @@ update_menu() {
 system_tools_menu() {
     local choice_status
     while :; do
-        is_tmp_list=("启用 BBR" "DNS" "日志上限" "屏蔽回国流量 ($(block_cn_status_text))" "重装脚本" "REALITY SNI 测速与体检")
-        if menu_select parent is_system_tool "\n请选择系统设置:\n" "${is_tmp_list[@]}"; then
+        is_tmp_list=("配置 DNS" "设置日志上限" "启用 BBR" "屏蔽回国流量（$(block_cn_status_text)）" "--" "REALITY SNI 测速优选与四重体检" "--" "$(_red "重装脚本")")
+        if menu_select parent is_system_tool "\n请选择系统工具操作:\n" "${is_tmp_list[@]}"; then
             choice_status=0
         else
             choice_status=$?
@@ -2887,15 +2978,15 @@ system_tools_menu() {
         [[ $choice_status == 0 ]] || return 1
         case $REPLY in
         1)
-            load bbr.sh
-            menu_action menu_system_impact "系统内核拥塞控制（BBR）" "修改 /etc/sysctl.conf 中的拥塞控制与队列设置" "否" _try_enable_bbr
-            ;;
-        2)
             load dns.sh
             menu_action dns_set
             ;;
-        3)
+        2)
             menu_action log_limit_set
+            ;;
+        3)
+            load bbr.sh
+            menu_action menu_system_impact "系统内核拥塞控制（BBR）" "修改 /etc/sysctl.conf 中的拥塞控制与队列设置" "否" _try_enable_bbr
             ;;
         4)
             if block_cn_is_enabled; then
@@ -2905,10 +2996,10 @@ system_tools_menu() {
             fi
             ;;
         5)
-            menu_action get reinstall
+            menu_action sni_check_interactive
             ;;
         6)
-            menu_action sni_check_interactive
+            menu_action get reinstall
             ;;
         esac
     done
@@ -2925,18 +3016,26 @@ is_main_menu() {
         load log.sh
         is_log_usage_limit=$(log_limit_read)
         msg "\n------------- $is_script_name script $is_sh_ver by $author -------------"
-        msg "系统环境：$(system_distro_name) / init 模式：$(init_system_name)"
         msg "sing-box 内核：$is_core_ver ($is_core_status)"
-        msg "节点数量：$(node_count)"
+        msg "系统环境：$(system_distro_name) / init 模式：$(init_system_name)"
         if is_log_usage_bytes=$(log_usage_read); then
-            msg "日志占用：$(awk -v bytes="$is_log_usage_bytes" 'BEGIN { printf "%.2f", bytes / 1048576 }') MB / 上限 $is_log_usage_limit MB"
+            msg "节点数量：$(node_count) | 日志占用：$(awk -v bytes="$is_log_usage_bytes" 'BEGIN { printf "%.2f", bytes / 1048576 }') MB / 上限 $is_log_usage_limit MB"
         else
-            msg "日志占用：暂不可用 / 上限 $is_log_usage_limit MB"
+            msg "节点数量：$(node_count) | 日志占用：暂不可用 / 上限 $is_log_usage_limit MB"
         fi
-        msg "服务状态仅反映服务管理器结果，不代表外网连通性。"
-        msg "问题反馈：$(msg_ul https://github.com/ouones/one-singbox/issues)"
+        case ${is_core_state:-} in
+        running) ;;
+        stopped) msg "$(_red "服务已停止，进入 3) 内核服务 启动")" ;;
+        failed) msg "$(_red "服务启动失败，进入 3) 内核服务 查看运行状态")" ;;
+        *)
+            [[ ${is_core_stop:-} ]] && msg "$(_red "服务状态读取失败，进入 3) 内核服务 查看运行状态")"
+            ;;
+        esac
         is_main_start=1
-        if menu_select root is_main_pick "" "${mainmenu[@]}"; then
+        if menu_select root is_main_pick "" \
+            "${mainmenu[0]}" "${mainmenu[1]}" "--" \
+            "${mainmenu[2]}" "${mainmenu[3]}" "${mainmenu[4]}" "--" \
+            "${mainmenu[5]}" "${mainmenu[6]}" "$(_red "${mainmenu[7]}")"; then
             menu_status=0
         else
             menu_status=$?

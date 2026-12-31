@@ -74,14 +74,14 @@ output=$(printf '8\n\n0\n' | is_main_menu 2>&1)
 output=$(printf '3\n4\nn\n0\n0\n' | is_main_menu 2>&1)
 [[ $output == *'已取消。'* ]] || fail "restart confirmation cancel is not reported: $output"
 [[ $output != *'按回车返回菜单'* ]] || fail "restart confirmation cancel left an extra pause: $output"
-[[ $(grep -Fc '请选择服务操作' <<<"$output") == 2 ]] || fail "restart confirmation cancel did not return to the kernel menu: $output"
+[[ $(grep -Fc '请选择内核服务操作' <<<"$output") == 2 ]] || fail "restart confirmation cancel did not return to the kernel menu: $output"
 [[ ! -s $CASE_DIR/service-effects ]] || fail 'restart confirmation cancel restarted the service'
 
 # Keeping the current log limit explains the value and returns without a pause.
-output=$(printf '5\n3\n\n0\n0\n' | is_main_menu 2>&1)
+output=$(printf '5\n2\n\n0\n0\n' | is_main_menu 2>&1)
 [[ $output == *'已保留当前日志占用上限:'* && $output == *'200 MB'* ]] || fail "keeping the log limit is not reported: $output"
 [[ $output != *'按回车返回菜单'* ]] || fail "keeping the log limit left an extra pause: $output"
-[[ $(grep -Fc '请选择系统设置' <<<"$output") == 2 ]] || fail "keeping the log limit did not return to system settings: $output"
+[[ $(grep -Fc '请选择系统工具操作' <<<"$output") == 2 ]] || fail "keeping the log limit did not return to system settings: $output"
 [[ $(cat "$is_core_dir/log-limit-mb") == 200 ]] || fail 'keeping the log limit rewrote the saved value'
 CASE
 }
@@ -121,7 +121,7 @@ sed() { :; }
 printf '200\n' >"$is_core_dir/log-limit-mb"
 printf '{"outbounds":[{"tag":"direct","type":"direct"}]}\n' >"$is_config_json"
 
-output=$(printf '5\n5\nYES\n' | is_main_menu 2>&1); status=$?
+output=$(printf '5\n6\nYES\n' | is_main_menu 2>&1); status=$?
 [[ $status == 0 ]] || fail "reloaded panel exit status: $status output=$output"
 [[ $output == *'INSTALLER_RAN'* ]] || fail "reinstall did not run the installer: $output"
 [[ $output == *'正在重新加载新版本面板...'* ]] || fail "reinstall does not announce the reload: $output"

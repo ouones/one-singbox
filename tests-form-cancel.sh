@@ -122,8 +122,8 @@ output=$(printf '5\n\n%s\n' "$ss_uri" | edit_node_outbound_mode 2>&1); status=$?
 for cancel_key in 0 q; do
     output=$(printf '5\n%s\n0\n' "$cancel_key" | edit_node_outbound_mode 2>&1); status=$?
     [[ $status == 2 ]] || fail "proxy link cancel ($cancel_key) must return to the mode list: $output"
-    [[ $output == *'已返回选择出口方式。'* ]] || fail "proxy link cancel ($cancel_key) is not reported: $output"
-    [[ $(grep -Fc '选择出口方式:' <<<"$output") -ge 2 ]] || fail "proxy link cancel ($cancel_key) does not repaint the mode list: $output"
+    [[ $output == *'已返回选择节点出站方式。'* ]] || fail "proxy link cancel ($cancel_key) is not reported: $output"
+    [[ $(grep -Fc '选择节点出站方式:' <<<"$output") -ge 2 ]] || fail "proxy link cancel ($cancel_key) does not repaint the mode list: $output"
     [[ $output != *'APPLIED:'* ]] || fail "proxy link cancel ($cancel_key) still applied an exit mode: $output"
 done
 CASE
@@ -184,12 +184,12 @@ info() { :; }
 meta_set() { printf '%s|%s|%s\n' "$1" "$2" "$3"; }
 fail() { echo "FAIL($CORE_FILE): $*"; exit 1; }
 
-output=$(printf '22\n0\n\n' | add 2>&1); status=$?
+output=$(printf '18\n0\n\n' | add 2>&1); status=$?
 [[ $status == 0 ]] || fail "node name 0 must stay a valid name: $output"
 [[ $output == *'本页输入 0 会直接作为名称保存'* ]] || fail "node name page does not explain that 0 is a name: $output"
 [[ $output == *'|node_name|0'* ]] || fail "node name 0 must be stored verbatim: $output"
 
-output=$(printf '22\nq\n' | add 2>&1); status=$?
+output=$(printf '18\nq\n' | add 2>&1); status=$?
 [[ $status != 0 ]] || fail "q must cancel the node name page: $output"
 [[ $output == *'已取消添加节点。'* ]] || fail "node name cancel is not reported: $output"
 [[ $output != *'|node_name|'* ]] || fail "cancelled node name form still wrote metadata: $output"

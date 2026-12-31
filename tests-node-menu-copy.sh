@@ -25,7 +25,7 @@ fail() { echo "FAIL($CORE_FILE): $*"; exit 1; }
 
 node_menu >"$case_dir/tls-output" 2>&1 <<'INPUT'
 1
-10
+3
 example.com
 tls-node
 
@@ -41,7 +41,7 @@ tls_output=$(cat "$case_dir/tls-output")
 
 node_menu >"$case_dir/socks-output" 2>&1 <<'INPUT'
 1
-21
+22
 32001
 alice
 
@@ -60,7 +60,7 @@ socks_output=$(cat "$case_dir/socks-output")
 
 node_menu >"$case_dir/ss-output" 2>&1 <<'INPUT'
 1
-8
+6
 32002
 1
 
@@ -98,9 +98,9 @@ done
 
 ask set_outbound_mode <<<5 >"$case_dir/outbound-output" 2>&1
 outbound_output=$(cat "$case_dir/outbound-output")
-[[ $outbound_output == *'Shadowsocks 出口'* && $outbound_output == *'VLESS 出口'* ]] || fail "proxy choices are labeled as exits: $outbound_output"
-[[ $outbound_output == *'选择出口方式:'* ]] || fail "outbound prompt uses exit terminology: $outbound_output"
-[[ $outbound_output == *'选择: Shadowsocks 出口'* ]] || fail "selected proxy exit uses its visible label: $outbound_output"
+[[ $outbound_output == *'Shadowsocks 代理出站'* && $outbound_output == *'VLESS 代理出站'* ]] || fail "proxy choices are labeled as exits: $outbound_output"
+[[ $outbound_output == *'选择节点出站方式:'* ]] || fail "outbound prompt uses exit terminology: $outbound_output"
+[[ $outbound_output == *'选择: Shadowsocks 代理出站'* ]] || fail "selected proxy exit uses its visible label: $outbound_output"
 [[ $is_outbound_mode == 'SS 出站' ]] || fail "Shadowsocks option keeps its existing configuration value: $is_outbound_mode"
 CASE
 done
@@ -113,7 +113,7 @@ _green() { printf '%b\n' "$*"; }
 info() { exit 0; }
 
 change_aliases=(new port host path pass uuid method door_addr door_port key sni web name outbound entry link psk version obfs mode)
-quick_labels=('更改协议' '更改端口' '更改域名' '更改路径' '更改密码' '更改 UUID' '更改加密方式' '更改目标地址' '更改目标端口' '更改密钥' '更改 SNI (serverName)' '更改反向代理目标域名' '更改节点名称' '更改节点出站方式' '更改分享地址' '查看分享链接' '更改 PSK' '更改 Snell 版本' '更改 Snell 混淆模式' '更改 Snell 运行模式')
+quick_labels=('更换协议' '更改监听端口' '更改域名' '更改路径' '更改密码' '更改 UUID' '更改加密方式' '更改目标地址' '更改目标端口' '更改密钥' '更改 SNI' '更改反向代理域名' '更改节点名称' '更改节点出站方式' '更改分享地址' '查看分享链接' '更改 PSK' '更改 Snell 版本' '更改 Snell 混淆模式' '更改 Snell 运行模式')
 for index in "${!change_aliases[@]}"; do
     quick_output=$(change node.json "${change_aliases[$index]}" 2>&1)
     [[ $quick_output == *"快速执行: ${quick_labels[$index]}"* ]] || fail "CLI ${change_aliases[$index]} keeps its quick-action label: $quick_output"
@@ -217,13 +217,13 @@ fail() { echo "FAIL($CORE_FILE): $*"; exit 1; }
 
 node_menu >"$case_dir/change-output" 2>&1 <<'INPUT'
 2
-3
+7
 new-secret
 
 0
 INPUT
 change_output=$(cat "$case_dir/change-output")
-[[ $change_output == *'选择: 密码'* ]] || fail "password is selectable from the modify menu: $change_output"
+[[ $change_output == *'选择: 更改密码'* ]] || fail "password is selectable from the modify menu: $change_output"
 [[ $change_output == *'请输入新密码 (输入不显示):'* ]] || fail "password modification asks for its new value: $change_output"
 [[ $change_output != *'new-secret'* ]] || fail "modified password input stays hidden: $change_output"
 CASE

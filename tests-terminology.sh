@@ -166,7 +166,7 @@ jq -e '.inbounds[0] | .tag == "relay-10000.json" and .type == "direct" and .list
 
 cli_list=$(PATH="$case_dir/bin:$PATH" bash "$entry" relay list)
 [[ $cli_list == *'端口转发列表'* && $cli_list == *'共 1 个端口转发'* && $cli_list == *'端口转发没有身份验证'* ]] || fail "CLI relay list wording changed: $cli_list"
-[[ $cli_list == *'监听端口 10000 -> 目标 203.0.113.60:20060 (TCP/UDP)'* ]] || fail "CLI relay list machine fields changed: $cli_list"
+[[ $cli_list == *'监听 :10000 → 203.0.113.60:20060（TCP/UDP）'* ]] || fail "CLI relay list machine fields changed: $cli_list"
 [[ $cli_list != *'中转'* ]] || fail "CLI relay list still mixes wording: $cli_list"
 [[ $cli_list != *'按回车返回'* ]] || fail 'CLI relay list with entries must not pause'
 
@@ -176,7 +176,7 @@ cli_info=$(PATH="$case_dir/bin:$PATH" bash "$entry" relay info 10000)
 [[ $cli_info != *'按回车返回'* ]] || fail 'CLI relay info must not pause'
 
 interactive_list=$(printf '2\n2\n1\n\n0\n0\n' | PATH="$case_dir/bin:$PATH" bash "$entry" 2>&1)
-[[ $interactive_list == *'请选择要查看的端口转发'* && $interactive_list == *'监听端口 10000 -> 目标 203.0.113.60:20060 (TCP/UDP)'* && $interactive_list == *'端口转发没有身份验证'* ]] || fail "interactive relay view wording changed: $interactive_list"
+[[ $interactive_list == *'请选择要查看的端口转发'* && $interactive_list == *'监听 :10000 → 203.0.113.60:20060（TCP/UDP）'* && $interactive_list == *'端口转发没有身份验证'* ]] || fail "interactive relay view wording changed: $interactive_list"
 [[ $interactive_list != *'中转'* ]] || fail "interactive relay view still contains 中转: $interactive_list"
 CASE
 }

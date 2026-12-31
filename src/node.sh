@@ -46,6 +46,64 @@ json_strip_comments() {
     }' "$1"
 }
 
+# One-line node label for selection lists: name · protocol · :port · outbound (note).
+node_list_label() {
+    local cfg=$1 json= type= port= transport= tls= reality= proto= outbound= name= base=
+    json=$(json_strip_comments "$is_conf_dir/$cfg" 2>/dev/null) || json=
+    if [[ $json ]]; then
+        IFS=$'\t' read -r type port transport tls reality < <(
+            jq -r '[.inbounds[0].type // "", ((.inbounds[0].listen_port // "") | tostring), (.inbounds[0].transport.type // ""), (if .inbounds[0].tls.enabled == true then "tls" else "" end), (if .inbounds[0].tls.reality.enabled == true then "reality" else "" end)] | @tsv' <<<"$json" 2>/dev/null
+        ) || true
+    fi
+    case $type in
+    vless)
+        if [[ $reality ]]; then
+            [[ $transport == http ]] && proto=VLESS-HTTP2-REALITY || proto=VLESS-REALITY
+        else
+            case $transport in
+            ws) proto=VLESS-WS-TLS ;;
+            http) proto=VLESS-HTTP2-TLS ;;
+            httpupgrade) proto=VLESS-HTTPUpgrade-TLS ;;
+            *) proto=VLESS ;;
+            esac
+        fi
+        ;;
+    vmess)
+        case $transport in
+        ws) [[ $tls ]] && proto=VMess-WS-TLS || proto=VMess-WS ;;
+        http) [[ $tls ]] && proto=VMess-HTTP2-TLS || proto=VMess-HTTP ;;
+        httpupgrade) proto=VMess-HTTPUpgrade-TLS ;;
+        quic) proto=VMess-QUIC ;;
+        *) proto=VMess-TCP ;;
+        esac
+        ;;
+    trojan)
+        case $transport in
+        ws) proto=Trojan-WS-TLS ;;
+        http) proto=Trojan-HTTP2-TLS ;;
+        httpupgrade) proto=Trojan-HTTPUpgrade-TLS ;;
+        *) proto=Trojan ;;
+        esac
+        ;;
+    shadowsocks) proto=Shadowsocks ;;
+    snell) proto=Snell ;;
+    socks) proto=SOCKS5 ;;
+    tuic) proto=TUIC ;;
+    hysteria2) proto=Hysteria2 ;;
+    anytls) proto=AnyTLS ;;
+    direct) proto=Direct ;;
+    esac
+    [[ $proto ]] || { note_format_list_label "$cfg" "$cfg"; return; }
+    name=$(node_name_for_link "$cfg")
+    [[ $name ]] || name=${cfg%.json}
+    outbound=$(current_outbound_mode_display "$cfg")
+    [[ $outbound ]] || outbound='IPv4 优先'
+    base="$name · $proto"
+    [[ $port ]] && base="$base · :$port"
+    base="$base · $outbound"
+    note_format_list_label "$cfg" "$base"
+}
+
 get_snell_psk() {
     local psk
     psk=$(openssl rand -base64 32 2>/dev/null | tr -d '\n') || return 1
@@ -221,7 +279,7 @@ node_protocol_transport() {
     *hysteria* | tuic | *quic*)
         printf 'udp\n'
         ;;
-    vless* | vmess | trojan | anytls | socks | http | mixed | shadowtls)
+    vless* | vmess | trojan | anytls | socks* | http | mixed | shadowtls)
         printf 'tcp\n'
         ;;
     *)

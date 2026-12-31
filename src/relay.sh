@@ -145,7 +145,7 @@ relay_select_port() {
         [[ $l_port ]] || l_port=${cfg_name#relay-}
         l_port=${l_port%.json}
         ports+=("$l_port")
-        base_label="监听端口 $l_port -> 目标 $r_addr:$r_port (TCP/UDP)"
+        base_label="监听 :$l_port → $r_addr:$r_port（TCP/UDP）"
         labels+=("$(note_format_list_label "$cfg_name" "$base_label")")
     done
     menu_select parent relay_pick "$prompt" "${labels[@]}"
@@ -194,7 +194,7 @@ relay_list() {
         r_addr=$(jq -r '.inbounds[0].override_address // empty' "$file")
         r_port=$(jq -r '.inbounds[0].override_port // empty' "$file")
         cfg_name=${file##*/}
-        base_label="监听端口 $l_port -> 目标 $r_addr:$r_port (TCP/UDP)"
+        base_label="监听 :$l_port → $r_addr:$r_port（TCP/UDP）"
         printf '%s\n' "$(note_format_list_label "$cfg_name" "$base_label")"
         ((count++))
     done
@@ -286,7 +286,7 @@ relay_menu_empty_state() {
 relay_menu() {
     local choice_status
     while :; do
-        menu_select parent is_relay_action "\n请选择端口转发操作:\n" "添加" "查看" "备注" "删除"
+        menu_select parent is_relay_action "\n请选择端口转发操作:\n" "添加端口转发" "查看端口转发" "编辑备注" "$(_red "删除端口转发")"
         choice_status=$?
         [[ $choice_status == 2 ]] && return
         [[ $choice_status == 0 ]] || return 1

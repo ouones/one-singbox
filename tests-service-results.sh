@@ -117,7 +117,7 @@ run_systemd_cases() {
 
     # 1. The service menu waits for the operation and verifies that startup reached active.
     menu_output=$(run_menu_choice inactive active 0 $'2\n\n0\n') || fail "menu should accept a confirmed start: $menu_output"
-    [[ $(cat "$calls") == $'start sing-box\nis-active sing-box' ]] || fail "menu waits for and verifies start: $(cat "$calls")"
+    [[ $(cat "$calls") == $'is-active sing-box\nstart sing-box\nis-active sing-box\nis-active sing-box' ]] || fail "menu waits for and verifies start: $(cat "$calls")"
     [[ $menu_output == *'启动服务成功'* && $menu_output == *'运行中'* ]] || fail "menu reports confirmed start: $menu_output"
 
     # 2. A completed request is a failure when the service remains active after stop.
@@ -125,7 +125,7 @@ run_systemd_cases() {
         fail "menu must reject a stop that did not reach inactive"
     fi
     [[ $menu_output == *'停止服务未达到目标状态'* && $menu_output == *'journalctl -u sing-box.service'* ]] || fail "menu reports stop failure with logs: $menu_output"
-    [[ $(cat "$calls") == $'stop sing-box\nis-active sing-box' ]] || fail "menu verifies a completed stop: $(cat "$calls")"
+    [[ $(cat "$calls") == $'is-active sing-box\nstop sing-box\nis-active sing-box\nis-active sing-box' ]] || fail "menu verifies a completed stop: $(cat "$calls")"
 
     # 3. Unknown status is not success, even when the service manager accepted restart.
     if menu_output=$(run_menu_choice active unknown 0 $'4\ny\n\n0\n'); then

@@ -277,7 +277,7 @@ old_is_dont_auto_exit=$is_dont_auto_exit
 is_dont_show_info=
 is_dont_auto_exit=
 info_output=$(info snell-41601.json)
-for label in "协议 (protocol)" "版本 (version)" "PSK" "混淆模式 (obfs_mode)"; do
+for label in "协议（protocol）" "Snell 版本（version）" "PSK" "Snell 混淆模式（obfs_mode）"; do
   [[ $info_output == *"$label"* ]] || fail "Snell info output should include $label"
 done
 is_dont_show_info=1
@@ -318,10 +318,10 @@ old_is_dont_auto_exit=$is_dont_auto_exit
 is_dont_show_info=
 is_dont_auto_exit=
 v6_info_output=$(info snell-41622.json)
-for label in "协议 (protocol)" "版本 (version)" "PSK" "运行模式 (mode)"; do
+for label in "协议（protocol）" "Snell 版本（version）" "PSK" "Snell 运行模式（mode）"; do
   [[ $v6_info_output == *"$label"* ]] || fail "Snell v6 info output should include $label"
 done
-[[ $v6_info_output != *"混淆模式 (obfs_mode)"* ]] || fail "Snell v6 info should not display obfs_mode"
+[[ $v6_info_output != *"Snell 混淆模式（obfs_mode）"* ]] || fail "Snell v6 info should not display obfs_mode"
 is_dont_show_info=1
 is_dont_auto_exit=$old_is_dont_auto_exit
 

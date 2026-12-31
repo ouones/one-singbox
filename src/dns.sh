@@ -48,16 +48,19 @@ dns_set() {
                 ;;
             esac
         else
-            is_tmp_list=("${is_dns_list[@]}")
-            is_tmp_list[5]="自定义"
-            is_tmp_list[6]="不设置"
-            menu_select parent is_dns_use "\n请选择 DNS；选择“自定义”输入地址，选择“不设置”清除 DNS 配置:\n" "${is_tmp_list[@]}"
+            is_tmp_list=("Cloudflare · 1.1.1.1" "Google · 8.8.8.8" "Google DNS over HTTP/3" "Cloudflare DNS over HTTP/3" "Cloudflare 家庭保护 DNS over HTTP/3" "自定义 DNS 地址" "清除 DNS 配置")
+            menu_select parent is_dns_use "\n请选择 DNS:\n" "${is_tmp_list[@]}"
             dns_choice_status=$?
             [[ $dns_choice_status == 2 ]] && return 2
             [[ $dns_choice_status == 0 ]] || return 1
             case $is_dns_use in
-            自定义) is_dns_use=set ;;
-            不设置) is_dns_use=none ;;
+            'Cloudflare · 1.1.1.1') is_dns_use=${is_dns_list[0]} ;;
+            'Google · 8.8.8.8') is_dns_use=${is_dns_list[1]} ;;
+            'Google DNS over HTTP/3') is_dns_use=${is_dns_list[2]} ;;
+            'Cloudflare DNS over HTTP/3') is_dns_use=${is_dns_list[3]} ;;
+            'Cloudflare 家庭保护 DNS over HTTP/3') is_dns_use=${is_dns_list[4]} ;;
+            '自定义 DNS 地址') is_dns_use=set ;;
+            '清除 DNS 配置') is_dns_use=none ;;
             esac
             if [[ $is_dns_use == "set" ]]; then
                 is_form_cancel_return=1 ask string is_dns_use "请输入 DNS 地址或 URL (例如 1.1.1.1 或 https://dns.example/dns-query): " || continue

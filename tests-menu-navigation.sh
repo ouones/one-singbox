@@ -77,7 +77,7 @@ load_case_core "$CASE_DIR"
 info() { printf 'unexpected info call\n'; }
 
 output=$(printf 'q\nQ\n99\n\n0\n5\n' | node_menu 2>&1)
-for item in '1) 添加' '2) 修改' '3) 查看' '4) 删除' '0) 返回上级'; do
+for item in '1) 添加节点' '2) 修改节点' '3) 查看节点' '4) ' '删除节点' '0) 返回上级'; do
     grep -Fq "$item" <<<"$output" || fail "node menu shows '$item': $output"
 done
 [[ $output != *$'\n返回\n'* && $output != *'返回节点管理'* ]] || fail "node menu has no legacy return item: $output"
@@ -142,12 +142,12 @@ apply_node_outbound_mode() { printf 'applied:%s\n' "$2"; }
 output=$(printf '0\n' | edit_node_outbound_mode 2>&1); status=$?
 [[ $status == 2 ]] || fail "0 returns from outbound selection: status=$status output=$output"
 [[ $output == *'0) 返回上级'* ]] || fail "outbound selection shows the shared return item: $output"
-[[ $output == *'IPv6 优先'* && $output == *'Shadowsocks 出口'* && $output == *'VLESS 出口'* ]] || fail "outbound choices remain visible: $output"
+[[ $output == *'IPv6 优先'* && $output == *'Shadowsocks 代理出站'* && $output == *'VLESS 代理出站'* ]] || fail "outbound choices remain visible: $output"
 [[ $output != *'applied:'* ]] || fail "0 must not apply an outbound mode: $output"
 
 invalid_output=$(printf '99\n0\n' | edit_node_outbound_mode 2>&1); status=$?
 [[ $status == 2 ]] || fail "invalid then 0 returns from outbound selection: status=$status output=$invalid_output"
-[[ $(grep -Fc 'IPv6 优先' <<<"$invalid_output") == 2 ]] || fail "invalid input redraws the full outbound menu: $invalid_output"
+[[ $(grep -Fc '1) IPv6 优先' <<<"$invalid_output") == 2 ]] || fail "invalid input redraws the full outbound menu: $invalid_output"
 [[ $(grep -Fc '0) 返回上级' <<<"$invalid_output") == 2 ]] || fail "invalid input redraws the return item: $invalid_output"
 [[ $(grep -Fc '输入无效' <<<"$invalid_output") == 1 ]] || fail "invalid input prints one error per attempt: $invalid_output"
 
@@ -292,7 +292,7 @@ info() { printf 'unexpected info call\n'; }
 output=$(printf '3\n\n0\n' | node_menu 2>&1)
 [[ $output == *'暂无节点，请先添加'* ]] || fail "empty node state is explained: $output"
 [[ $output != *'尚未添加任何节点'* ]] || fail "empty node state uses the concise prompt: $output"
-for item in '1) 添加' '2) 修改' '3) 查看' '4) 删除' '0) 返回上级'; do
+for item in '1) 添加节点' '2) 修改节点' '3) 查看节点' '4) ' '删除节点' '0) 返回上级'; do
     grep -Fq "$item" <<<"$output" || fail "node menu shows $item: $output"
 done
 [[ $output != *$'\n返回\n'* ]] || fail "node menu has no legacy return item: $output"
@@ -313,7 +313,7 @@ is_main_start=1
 
 output=$(printf '2\n\n0\n5\n' | relay_menu 2>&1)
 [[ $output == *'暂无端口转发，请先添加'* ]] || fail "empty relay state is explained: $output"
-for item in '1) 添加' '2) 查看' '3) 备注' '4) 删除'; do
+for item in '1) 添加端口转发' '2) 查看端口转发' '3) 编辑备注' '4) ' '删除端口转发'; do
     grep -Fq "$item" <<<"$output" || fail "relay menu missing item '$item': $output"
 done
 [[ $output != *'列表'* ]] || fail "relay menu should not split redundant list/view items: $output"
@@ -357,7 +357,7 @@ is_main_start=1
 is_port_used() { [[ $1 == 10000 ]] && printf '10000\n'; }
 
 output=$(printf '2\n1\n\n0\n0\n' | relay_menu 2>&1)
-[[ $output == *'监听端口 10000 -> 目标 203.0.113.60:20060 (TCP/UDP)'* ]] || fail "view lists the relay entries in a numbered selection: $output"
+[[ $output == *'监听 :10000 → 203.0.113.60:20060（TCP/UDP）'* ]] || fail "view lists the relay entries in a numbered selection: $output"
 [[ $output == *'0) 返回上级'* ]] || fail "view selection page shows the shared return item: $output"
 [[ $output != *'输入要查看的监听端口'* ]] || fail "menu view must not re-prompt for listener port: $output"
 [[ $output != *'无法使用'* ]] || fail "menu view must not reject listening relay port: $output"
@@ -393,7 +393,7 @@ JSON
 is_main_start=1
 
 output=$(printf '4\n1\nn\n0\n' | relay_menu 2>&1)
-[[ $output == *'请选择要删除的端口转发:'* && $output == *'1) 监听端口 10000'* && $output == *'0) 返回上级'* ]] || fail "delete offers a numbered forwarding selection: $output"
+[[ $output == *'请选择要删除的端口转发:'* && $output == *'1) 监听 :10000'* && $output == *'0) 返回上级'* ]] || fail "delete offers a numbered forwarding selection: $output"
 [[ $output == *'监听端口 10000'* && $output == *'转发'* && $output == *'[y/N]'* ]] || fail "confirmation identifies the forwarding rule and preserves its yes/no prompt: $output"
 [[ $output == *'已取消删除端口转发'* ]] || fail "cancel is reported without deleting the relay: $output"
 [[ $output != *'按回车返回菜单'* ]] || fail "declining the delete confirmation returns without an extra pause: $output"
@@ -417,7 +417,7 @@ load_case_core "$CASE_DIR"
 output=$(printf '2\n\n0\n6\n' | service_menu 2>&1)
 [[ $output == *'启动服务成功'* ]] || fail "service result is displayed: $output"
 [[ $output == *'按回车返回菜单'* ]] || fail "service result stays readable before the next menu: $output"
-[[ $(grep -o '请选择服务操作' <<<"$output" | wc -l) == 2 ]] || fail "service action returns to its menu: $output"
+[[ $(grep -o '请选择内核服务操作' <<<"$output" | wc -l) == 2 ]] || fail "service action returns to its menu: $output"
 CASE
 }
 
@@ -454,10 +454,11 @@ load() { [[ $1 == log.sh ]] && return 0; }
 
 is_caddy=1
 output=$(printf '1\n\n2\n\n3\ny\n\n4\ny\n\n5\n\n0\n6\n' | service_menu 2>&1)
-for item in '1) 状态' '2) 启动' '3) 停止' '4) 重启' '5) 日志'; do
+for item in '1) 查看运行状态' '2) 启动服务' '3) 停止服务' '4) 重启服务' '5) 查看日志'; do
     grep -Fq "$item" <<<"$output" || fail "kernel menu missing '$item': $output"
 done
 [[ $output == *'sing-box 内核：运行中 (版本 1.50)'* && $output == *'Caddy：已停止 (版本 2.10)'* ]] || fail "status identifies sing-box kernel and Caddy: $output"
+[[ $output == *'服务状态仅反映服务管理器结果，不代表外网连通性。'* ]] || fail "status page carries the connectivity disclaimer: $output"
 [[ $(cat "$action_file") == $'start\nstop\nrestart\nlog' ]] || fail "kernel menu choices retain their actions: $(cat "$action_file")"
 
 is_caddy=
@@ -479,17 +480,17 @@ update() { printf '%s\n' "$*" >>"$update_file"; }
 
 is_caddy=1
 output=$(printf '1\ny\n\n2\ny\n\n3\ny\n\n0\n4\n' | update_menu 2>&1)
-for item in '1) 更新 sing-box 内核' '2) 更新脚本' '3) 更新 Caddy'; do
+for item in '1) 更新 sing-box 内核' '2) 更新 one-singbox 脚本' '3) 更新 Caddy'; do
     grep -Fq "$item" <<<"$output" || fail "update menu missing '$item': $output"
 done
 [[ $(cat "$update_file") == $'1\n2\ncaddy' ]] || fail "installed update choices keep their targets: $(cat "$update_file")"
-[[ $output == *'更新脚本'* ]] || fail "update menu text is visible: $output"
+[[ $output == *'更新 one-singbox 脚本'* ]] || fail "update menu text is visible: $output"
 
 : >"$update_file"
 is_caddy=
 output=$(printf '1\ny\n\n2\ny\n\n0\n3\n' | update_menu 2>&1)
 grep -Fq '1) 更新 sing-box 内核' <<<"$output" || fail "update menu missing core choice: $output"
-grep -Fq '2) 更新脚本' <<<"$output" || fail "update menu missing script choice: $output"
+grep -Fq '2) 更新 one-singbox 脚本' <<<"$output" || fail "update menu missing script choice: $output"
 [[ $output != *'更新 Caddy'* ]] || fail "update menu hides Caddy when not installed: $output"
 [[ $(cat "$update_file") == $'1\n2' ]] || fail "without Caddy, update choices still target core and script: $(cat "$update_file")"
 CASE
@@ -504,8 +505,8 @@ set -o pipefail
 fail() { echo "FAIL(home-return-$MENU_CHOICE): $*" >&2; exit 1; }
 load_case_core "$CASE_DIR"
 
-[[ ${mainmenu[4]} == '系统设置' ]] || fail "home system settings label is clear: ${mainmenu[4]}"
-[[ ${mainmenu[5]} == '帮助反馈' ]] || fail "home help label is clear: ${mainmenu[5]}"
+[[ ${mainmenu[4]} == '系统工具' ]] || fail "home system tools label is clear: ${mainmenu[4]}"
+[[ ${mainmenu[5]} == '帮助与反馈' ]] || fail "home help label is clear: ${mainmenu[5]}"
 [[ ${mainmenu[6]} == '关于' ]] || fail "home about label is clear: ${mainmenu[6]}"
 [[ ${mainmenu[7]} == '卸载' ]] || fail "home uninstall label is clear: ${mainmenu[7]}"
 
@@ -518,7 +519,7 @@ case $MENU_CHOICE in
 6) input=$'1\n\n0\n0\n' ;;
 esac
 output=$(printf '%s' "$input" | is_main_menu 2>&1)
-[[ ${mainmenu[2]} == '内核管理' && ${mainmenu[3]} == '更新' ]] || fail "home labels distinguish kernel management and updates: ${mainmenu[*]}"
+[[ ${mainmenu[2]} == '内核服务' && ${mainmenu[3]} == '软件更新' ]] || fail "home labels distinguish kernel service and updates: ${mainmenu[*]}"
 [[ ${mainmenu[1]} == '端口转发' ]] || fail "home labels relay management as port forwarding: ${mainmenu[1]}"
 if [[ $MENU_CHOICE == 2 ]]; then
     [[ $output == *'请选择端口转发操作'* ]] || fail "home choice 2 still opens relay management: $output"
@@ -552,13 +553,13 @@ log_limit_set() { printf '已执行：日志上限\n'; }
 block_cn_menu_toggle() { printf '已执行：屏蔽回国流量\n'; }
 get() { printf '已执行：重装脚本\n'; }
 
-output=$(printf '1\ny\n\n2\n\n3\n\n4\ny\n\n5\n\n0\n6\n' | system_tools_menu 2>&1)
-for label in '启用 BBR' 'DNS' '日志上限' '屏蔽回国流量' '重装脚本'; do
+output=$(printf '1\n\n2\n\n3\ny\n\n4\ny\n\n6\n\n0\n6\n' | system_tools_menu 2>&1)
+for label in '配置 DNS' '设置日志上限' '启用 BBR' '屏蔽回国流量' 'REALITY SNI 测速优选与四重体检' '重装脚本'; do
     [[ $output == *"$label"* ]] || fail "system settings show '$label': $output"
 done
 [[ $output != *$'\n返回\n'* ]] || fail "system settings have no legacy return item: $output"
 [[ $output == *'0) 返回上级'* ]] || fail "system settings show the shared return item: $output"
-[[ $output == *'请选择系统设置'* ]] || fail "system settings prompt uses its menu name: $output"
+[[ $output == *'请选择系统工具操作'* ]] || fail "system settings prompt uses its menu name: $output"
 for result in '已执行：启用 BBR' '已执行：DNS' '已执行：日志上限' '已执行：屏蔽回国流量' '已执行：重装脚本'; do
     [[ $output == *"$result"* ]] || fail "system setting choices keep the visible action '$result': $output"
 done
@@ -578,17 +579,17 @@ is_core_ver=1.16.0
 
 printf '%s\n' '{"dns":{"servers":[{"tag":"old"}]},"route":{"default_domain_resolver":"old"},"outbounds":[{"tag":"direct","type":"direct"}]}' >"$is_config_json"
 output=$(printf '6\nh3://dns.google/dns-query\ny\n' | dns_set 2>&1)
-for address in 1.1.1.1 8.8.8.8 h3://dns.google/dns-query h3://cloudflare-dns.com/dns-query h3://family.cloudflare-dns.com/dns-query; do
-    [[ $output == *"$address"* ]] || fail "DNS menu retains service address '$address': $output"
+for label in 'Cloudflare · 1.1.1.1' 'Google · 8.8.8.8' 'Google DNS over HTTP/3' 'Cloudflare DNS over HTTP/3' 'Cloudflare 家庭保护 DNS over HTTP/3'; do
+    [[ $output == *"$label"* ]] || fail "DNS menu shows label '$label': $output"
 done
-[[ $output == *'自定义'* ]] || fail "DNS menu names custom DNS in Chinese: $output"
+[[ $output == *'自定义 DNS 地址'* ]] || fail "DNS menu names custom DNS in Chinese: $output"
 [[ $output != *') set'* && $output != *') none'* ]] || fail "DNS menu hides internal option names: $output"
 jq -e '.dns.servers[0].type == "h3" and .dns.servers[0].server == "dns.google" and .route.default_domain_resolver == "dns"' "$is_config_json" >/dev/null || fail 'custom DNS selection still applies the entered address'
 [[ $output != *'已更新 DNS 为: none'* ]] || fail "custom DNS success output does not expose an internal option name: $output"
 
 printf '%s\n' '{"dns":{"servers":[{"tag":"old"}]},"route":{"default_domain_resolver":"old"},"outbounds":[{"tag":"direct","type":"direct"}]}' >"$is_config_json"
 output=$(printf '7\ny\n' | dns_set 2>&1)
-[[ $output == *'不设置'* ]] || fail "DNS menu names the disabled option in Chinese: $output"
+[[ $output == *'清除 DNS 配置'* ]] || fail "DNS menu names the disabled option in Chinese: $output"
 [[ $output != *') set'* && $output != *') none'* ]] || fail "DNS menu hides internal option names: $output"
 jq -e '.dns == {} and (.route | has("default_domain_resolver") | not)' "$is_config_json" >/dev/null || fail 'no-DNS selection still removes DNS configuration'
 [[ $output == *'已更新 DNS 为: '*'不设置'* ]] || fail "no-DNS result uses the display name: $output"
@@ -646,8 +647,8 @@ run_case() {
         output=$(uninstall </dev/null 2>&1)
     fi
     if [[ $caddy ]]; then
-        [[ $output == *'卸载内核和脚本'* ]] || fail "uninstall choice explains core and script: $output"
-        [[ $output == *'全部卸载'* ]] || fail "uninstall choice explains full removal: $output"
+        [[ $output == *'仅卸载内核与脚本（保留 Caddy）'* ]] || fail "uninstall choice explains core and script: $output"
+        [[ $output == *'全部卸载（含 Caddy）'* ]] || fail "uninstall choice explains full removal: $output"
         [[ $output != *'仅卸载 sing-box 和 one-singbox'* && $output != *'卸载 sing-box、one-singbox 和 Caddy'* ]] || fail "uninstall choices use concise labels: $output"
     else
         [[ $output != *'全部卸载'* ]] || fail "full uninstall is only shown when Caddy exists: $output"
@@ -681,7 +682,7 @@ is_caddy=1
 output=$(printf '0\n' | uninstall 2>&1); status=$?
 [[ $status == 2 ]] || fail "0 returns from Caddy uninstall scope: status=$status output=$output"
 [[ $output == *'0) 返回上级'* ]] || fail "Caddy uninstall scope shows the shared return item: $output"
-[[ $output == *'1) 卸载内核和脚本'* && $output == *'2) 全部卸载'* ]] || fail "Caddy uninstall scope keeps business numbering: $output"
+[[ $output == *'1) 仅卸载内核与脚本（保留 Caddy）'* && $output == *'2) 全部卸载（含 Caddy）'* ]] || fail "Caddy uninstall scope keeps business numbering: $output"
 CASE
 }
 
@@ -742,7 +743,7 @@ validate_snell() { return 0; }
 create() { is_config_name=zero-node.json; }
 info() { :; }
 
-expected_protocols=(TUIC Trojan Hysteria2 VMess-WS VMess-TCP VMess-HTTP VMess-QUIC Shadowsocks VMess-H2-TLS VMess-WS-TLS VLESS-H2-TLS VLESS-WS-TLS Trojan-H2-TLS Trojan-WS-TLS VMess-HTTPUpgrade-TLS VLESS-HTTPUpgrade-TLS Trojan-HTTPUpgrade-TLS VLESS-REALITY VLESS-HTTP2-REALITY AnyTLS Socks Snell)
+expected_protocols=(VLESS-REALITY VLESS-HTTP2-REALITY VLESS-WS-TLS VLESS-HTTP2-TLS VLESS-HTTPUpgrade-TLS Shadowsocks Trojan Trojan-WS-TLS Trojan-HTTP2-TLS Trojan-HTTPUpgrade-TLS VMess-TCP VMess-WS VMess-HTTP VMess-QUIC VMess-WS-TLS VMess-HTTP2-TLS VMess-HTTPUpgrade-TLS Snell AnyTLS TUIC Hysteria2 SOCKS5)
 [[ ${protocol_list[*]} == "${expected_protocols[*]}" ]] || fail "existing protocol order changed: ${protocol_list[*]}"
 
 cancel_choice=$((${#protocol_list[@]} + 1))
@@ -754,7 +755,7 @@ output=$(printf '0\n%s\n1\nsample-node\n' "$cancel_choice" | add 2>&1); status=$
 [[ -z $(find "$is_conf_dir" -maxdepth 1 -type f -print -quit) ]] || fail 'canceling protocol selection must not change configuration'
 [[ ! -s $SERVICE_LOG ]] || fail 'canceling protocol selection must not change services'
 
-output=$(printf '22\n0\n\n' | add 2>&1) || fail "node name 0 must be accepted: $output"
+output=$(printf '18\n0\n\n' | add 2>&1) || fail "node name 0 must be accepted: $output"
 [[ $(jq -r '.node_name' "$is_conf_dir/.quan-meta/zero-node.json.meta.json") == '0' ]] || fail "node name 0 must be stored verbatim"
 CASE
 }

@@ -96,7 +96,7 @@ run_bbr_confirmation_case() {
 
     for input in y Y n N '' 0 no 'Y '; do
         rm -f "$TEST_BBR_EFFECT"
-        output=$(printf '5\n1\n%s\n0\n0\n' "$input" | PATH="$case_dir/bin:$PATH" bash "$entry" 2>&1)
+        output=$(printf '5\n3\n%s\n0\n0\n' "$input" | PATH="$case_dir/bin:$PATH" bash "$entry" 2>&1)
         [[ $output == *'操作对象：系统内核拥塞控制（BBR）'* ]] || fail "BBR input '$input' did not identify BBR: $output"
         [[ $output == *'主要影响：修改 /etc/sysctl.conf 中的拥塞控制与队列设置'* ]] || fail "BBR input '$input' did not explain impact: $output"
         [[ $output == *'是否重启核心：否'* ]] || fail "BBR input '$input' did not state no restart: $output"
@@ -126,15 +126,15 @@ run_dns_confirmation_case() {
             : >"$SERVICE_LOG"
             if [[ $branch == custom ]]; then
                 if [[ $answer == y ]]; then
-                    input=$(printf '5\n2\n%s\n%s\n%s\n\n0\n0\n' "$choice" "$address" "$answer")
+                    input=$(printf '5\n1\n%s\n%s\n%s\n\n0\n0\n' "$choice" "$address" "$answer")
                 else
-                    input=$(printf '5\n2\n%s\n%s\n%s\n0\n0\n0\n' "$choice" "$address" "$answer")
+                    input=$(printf '5\n1\n%s\n%s\n%s\n0\n0\n0\n' "$choice" "$address" "$answer")
                 fi
             else
                 if [[ $answer == y ]]; then
-                    input=$(printf '5\n2\n%s\n%s\n\n0\n0\n' "$choice" "$answer")
+                    input=$(printf '5\n1\n%s\n%s\n\n0\n0\n' "$choice" "$answer")
                 else
-                    input=$(printf '5\n2\n%s\n%s\n0\n0\n0\n' "$choice" "$answer")
+                    input=$(printf '5\n1\n%s\n%s\n0\n0\n0\n' "$choice" "$answer")
                 fi
             fi
             output=$(printf '%s' "$input" | PATH="$case_dir/bin:$PATH" bash "$entry" 2>&1)

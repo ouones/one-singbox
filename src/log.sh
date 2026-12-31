@@ -284,7 +284,7 @@ log_set() {
                 previous_int=$(trap -p INT)
                 interactive_log_cancel_requested=
                 trap 'interactive_log_cancel_requested=1' INT
-                msg "\n 按 $(_green Ctrl+C) 返回内核管理\n"
+                msg "\n 按 $(_green Ctrl+C) 返回内核服务\n"
                 interactive_log_tail "$is_log_dir/access.log"
                 status=$?
                 if [[ $previous_int ]]; then

@@ -39,8 +39,8 @@ main relay note 10001 '落地备注' >/dev/null 2>&1 || fail 'setup relay note f
 assert_numbered_list() {
     local output=$1 prompt=$2
     grep -Fq "$prompt" <<<"$output" || fail "missing selection prompt '$prompt': $output"
-    grep -Fq '1) 监听端口 10000 -> 目标 203.0.113.10:20000 (TCP/UDP)' <<<"$output" || fail "missing first numbered relay entry: $output"
-    grep -Fq '2) 监听端口 10001 -> 目标 203.0.113.11:20001 (TCP/UDP)  [备注: 落地备注]' <<<"$output" || fail "missing second numbered relay entry with note: $output"
+    grep -Fq '1) 监听 :10000 → 203.0.113.10:20000（TCP/UDP）' <<<"$output" || fail "missing first numbered relay entry: $output"
+    grep -Fq '2) 监听 :10001 → 203.0.113.11:20001（TCP/UDP）（备注：落地备注）' <<<"$output" || fail "missing second numbered relay entry with note: $output"
     grep -Fq '0) 返回上级' <<<"$output" || fail "missing shared return item: $output"
 }
 
