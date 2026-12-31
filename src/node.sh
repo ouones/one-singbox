@@ -294,8 +294,10 @@ footer_msg() {
 }
 
 render_qrcode() {
-    local url=$1
-    local terminal_size terminal_rows terminal_columns qr_output qr_width qr_height install_command
+    local url=$1 mode=${2:-auto}
+    local terminal_size terminal_rows terminal_columns qr_output qr_width qr_height install_command margin
+    local margins=(2) best_width best_height
+    [[ $mode == force ]] && margins=(2 1)
     msg "------------- $is_config_name & QR code 二维码 -------------"
     msg
     if [[ $(type -P qrencode) ]]; then
@@ -305,21 +307,30 @@ render_qrcode() {
             return 1
         fi
         read -r terminal_rows terminal_columns <<<"$terminal_size"
-        if ! qr_output=$(qrencode -t UTF8 "$url"); then
-            warn "($is_config_name) QR code 二维码生成失败，请复制上方链接."
-            msg
-            return 1
-        fi
-        qr_width=$(printf '%s\n' "$qr_output" | sed -e 's/█/x/g' -e 's/▀/x/g' -e 's/▄/x/g' | wc -L)
-        qr_height=$(printf '%s\n' "$qr_output" | wc -l)
-        if ((qr_width >= terminal_columns || qr_height >= terminal_rows)); then
-            warn "($is_config_name) 终端空间不足，未显示二维码，请复制上方链接."
-            msg
-            return 1
-        fi
-        printf '%s\n' "$qr_output"
+        for margin in "${margins[@]}"; do
+            if ! qr_output=$(qrencode -t UTF8 -m "$margin" "$url"); then
+                warn "($is_config_name) QR code 二维码生成失败，请复制上方链接."
+                msg
+                return 1
+            fi
+            qr_width=$(printf '%s\n' "$qr_output" | sed -e 's/█/x/g' -e 's/▀/x/g' -e 's/▄/x/g' | wc -L)
+            qr_height=$(printf '%s\n' "$qr_output" | wc -l)
+            best_width=$qr_width
+            best_height=$qr_height
+            if ((qr_width < terminal_columns && qr_height < terminal_rows)); then
+                if [[ $mode != force ]] && ((qr_width > 48 || qr_height > 24)); then
+                    warn "($is_config_name) 二维码较大（${qr_width}x${qr_height}），已收起；输入 sb qr 节点名 查看，或使用下方浏览器二维码链接."
+                    msg
+                    return 1
+                fi
+                printf '%s\n' "$qr_output"
+                msg
+                return 0
+            fi
+        done
+        warn "($is_config_name) 终端空间不足（当前 ${terminal_columns}x${terminal_rows}，二维码需要 ${best_width}x${best_height}），未显示二维码，请使用下方浏览器二维码链接."
         msg
-        return 0
+        return 1
     else
         install_command=$(qrcode_dependency_install_command) || install_command=qrencode
         msg "请安装 qrencode: $(_green "$install_command")；当前仍可复制上方链接，也可通过主动更新脚本重试."
@@ -331,7 +342,7 @@ render_qrcode() {
 show_qrcode_link() {
     local encoded_url
     encoded_url=$(jq -rn --arg uri "$1" '$uri | @uri')
-    local link="https://one-singbox-node-qr.clj1105557035.workers.dev/#data=${encoded_url}"
+    local link="https://qr.sonnets.cv/#data=${encoded_url}"
     msg "如果无法正常显示或识别, 请使用下面的链接来生成二维码:"
     msg "\n\e[4;${is_color}m${link}\e[0m\n"
 }
@@ -353,7 +364,7 @@ url_qr() {
             footer_msg
         else
             msg "\n\e[${is_color}m${is_url}\e[0m\n"
-            render_qrcode "$is_url" || :
+            render_qrcode "$is_url" force || :
             show_qrcode_link "$is_url"
             footer_msg
         fi
