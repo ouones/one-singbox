@@ -567,9 +567,9 @@ main block-cn off 2>&1 >/dev/null
 
 menu_in=$'4\ny\n\n4\ny\n\n0\n'
 menu_out=$(printf '%s' "$menu_in" | system_tools_menu 2>&1)
-[[ $menu_out == *"屏蔽回国流量 (未启用)"* ]] || fail "menu should show '屏蔽回国流量 (未启用)': $menu_out"
+[[ $menu_out == *"屏蔽回国流量（未启用）"* ]] || fail "menu should show '屏蔽回国流量（未启用）': $menu_out"
 [[ $menu_out == *"已启用屏蔽回国流量"* ]] || fail "menu output should contain '已启用屏蔽回国流量': $menu_out"
-[[ $menu_out == *"屏蔽回国流量 (已启用)"* ]] || fail "menu should dynamically show '屏蔽回国流量 (已启用)': $menu_out"
+[[ $menu_out == *"屏蔽回国流量（已启用）"* ]] || fail "menu should dynamically show '屏蔽回国流量（已启用）': $menu_out"
 [[ $menu_out == *"已禁用屏蔽回国流量"* ]] || fail "menu output should contain '已禁用屏蔽回国流量': $menu_out"
 block_cn_is_enabled && fail "block-cn should be disabled after toggling back"
 

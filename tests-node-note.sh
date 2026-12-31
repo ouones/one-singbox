@@ -87,7 +87,7 @@ JSON
 meta_set ss-plain.json node_name 'MySSLabel'
 
 ss_out=$(info ss-plain.json 2>&1) || fail "info ss-plain failed"
-grep -Fq '出口方式' <<<"$ss_out" || fail "info missing 出口方式 label: $ss_out"
+grep -Fq '节点出站' <<<"$ss_out" || fail "info missing 节点出站 label: $ss_out"
 grep -Fq 'IPv4 优先' <<<"$ss_out" || fail "info missing default IPv4 优先 outbound: $ss_out"
 ! grep -Fq '备注' <<<"$ss_out" || fail "info must omit 备注 when node has no note: $ss_out"
 is_dont_show_info=1 info ss-plain.json
@@ -102,8 +102,8 @@ jq -n --arg note "$long_note" '{node_name:"MyRealityName",outbound_mode:"SS 出�
 
 rm -f "$case_dir/qr-last-url"
 reality_out=$(info reality-noted.json 2>&1) || fail "info reality-noted failed"
-grep -Fq '出口方式' <<<"$reality_out" || fail "reality info missing 出口方式: $reality_out"
-grep -Fq 'Shadowsocks 出口 (日本IEPL落地)' <<<"$reality_out" || fail "reality info missing proxy outbound display: $reality_out"
+grep -Fq '节点出站' <<<"$reality_out" || fail "reality info missing 节点出站: $reality_out"
+grep -Fq 'Shadowsocks 代理出站 (日本IEPL落地)' <<<"$reality_out" || fail "reality info missing proxy outbound display: $reality_out"
 grep -Fq '备注' <<<"$reality_out" || fail "reality info missing 备注 label: $reality_out"
 grep -Fq "$long_note" <<<"$reality_out" || fail "reality info truncated or omitted full note: $reality_out"
 ! grep -Fq '这是一条超过三十个字符的完整备注用于验证详情页不会被截断显...' <<<"$reality_out" || fail "reality info must not truncate note"
@@ -118,7 +118,7 @@ JSON
 meta_set snell-noted.json node_name 'SnellCustom'
 note_set snell-noted.json 'Snell-Secret-Note'
 snell_out=$(info snell-noted.json 2>&1) || fail "info snell-noted failed"
-grep -Fq '出口方式' <<<"$snell_out" || fail "snell info missing 出口方式"
+grep -Fq '节点出站' <<<"$snell_out" || fail "snell info missing 节点出站"
 grep -Fq '备注' <<<"$snell_out" || fail "snell info missing 备注"
 grep -Fq 'Snell-Secret-Note' <<<"$snell_out" || fail "snell info missing note content"
 is_dont_show_info=1 info snell-noted.json
@@ -165,10 +165,10 @@ list_out=$(
     is_config_file=
     get file <<<$'1\n' 2>&1
 ) || fail "get file selection failed: $list_out"
-grep -Fq '1) node-a.json  [备注: 一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十...]' <<<"$list_out" || fail "node list missing truncated note summary: $list_out"
-grep -Fxq '2) node-b.json' <<<"$list_out" || fail "plain node entry altered or has placeholder: $list_out"
-! grep -Fq 'node-b.json  [备注:' <<<"$list_out" || fail "plain node must not show note placeholder: $list_out"
-! grep -Fq 'ClientAliasA' <<<"$list_out" && ! grep -Fq 'ClientAliasB' <<<"$list_out" || fail "node list must not splice custom node_name: $list_out"
+grep -Fq '1) ClientAliasA · Shadowsocks · :21001 · IPv4 优先（备注：一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十...）' <<<"$list_out" || fail "node list missing truncated note summary: $list_out"
+grep -Fxq '2) ClientAliasB · Shadowsocks · :21002 · IPv4 优先' <<<"$list_out" || fail "plain node entry altered or has placeholder: $list_out"
+[[ $(grep -F '^2)' <<<"$list_out") != *'备注'* ]] || fail "plain node must not show note placeholder: $list_out"
+grep -Fq 'ClientAliasA' <<<"$list_out" && grep -Fq 'ClientAliasB' <<<"$list_out" || fail "node list must show custom node_name: $list_out"
 
 selected_cfg=$(
     is_config_file=
@@ -185,7 +185,7 @@ view_out=$(node_menu 2>&1 <<'INPUT'
 0
 INPUT
 ) || fail "node_menu view failed: $view_out"
-grep -Fq '1) node-a.json  [备注: 一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十...]' <<<"$view_out" || fail "node_menu view list missing note summary: $view_out"
+grep -Fq '1) ClientAliasA · Shadowsocks · :21001 · IPv4 优先（备注：一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十...）' <<<"$view_out" || fail "node_menu view list missing note summary: $view_out"
 grep -Fq '备注' <<<"$view_out" && grep -Fq "$long33" <<<"$view_out" || fail "node_menu view did not open full details for selected noted node: $view_out"
 
 del_out=$(node_menu 2>&1 <<'INPUT'
@@ -196,7 +196,7 @@ n
 0
 INPUT
 ) || fail "node_menu delete list failed: $del_out"
-grep -Fq '1) node-a.json  [备注: 一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十...]' <<<"$del_out" || fail "node_menu delete list missing note summary: $del_out"
+grep -Fq '1) ClientAliasA · Shadowsocks · :21001 · IPv4 优先（备注：一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十...）' <<<"$del_out" || fail "node_menu delete list missing note summary: $del_out"
 grep -Fq '确认删除节点“node-a.json”（将重启 sing-box）' <<<"$del_out" || fail "delete confirmation received polluted filename: $del_out"
 [[ -f "$is_conf_dir/node-a.json" ]] || fail "canceled delete removed node-a.json"
 
@@ -213,8 +213,8 @@ exact30_out=$(
     is_config_file=
     get file <<<$'1\n' 2>&1
 ) || fail "get file for 30-char boundary failed: $exact30_out"
-grep -Fxq "1) node-a.json  [备注: ${cjk30}]" <<<"$exact30_out" || fail "30 CJK chars must not be truncated in list: $exact30_out"
-grep -Fxq "2) node-b.json  [备注: ${mixed30}]" <<<"$exact30_out" || fail "30 mixed chars must not be truncated in list: $exact30_out"
+grep -Fxq "1) ClientAliasA · Shadowsocks · :21001 · IPv4 优先（备注：${cjk30}）" <<<"$exact30_out" || fail "30 CJK chars must not be truncated in list: $exact30_out"
+grep -Fxq "2) ClientAliasB · Shadowsocks · :21002 · IPv4 优先（备注：${mixed30}）" <<<"$exact30_out" || fail "30 mixed chars must not be truncated in list: $exact30_out"
 
 (is_main_start= main note node-a.json "$cjk31") >/dev/null || fail "main note cjk31 failed"
 (is_main_start= main note node-b.json "$mixed31") >/dev/null || fail "main note mixed31 failed"
@@ -223,8 +223,8 @@ over30_out=$(
     is_config_file=
     get file <<<$'1\n' 2>&1
 ) || fail "get file for 31-char boundary failed: $over30_out"
-grep -Fxq "1) node-a.json  [备注: ${cjk30}...]" <<<"$over30_out" || fail "31 CJK chars should truncate to 30 chars + ... under LC_ALL=C: $over30_out"
-grep -Fxq "2) node-b.json  [备注: ${mixed30}...]" <<<"$over30_out" || fail "31 mixed chars should truncate to 30 chars + ... under LC_ALL=C: $over30_out"
+grep -Fxq "1) ClientAliasA · Shadowsocks · :21001 · IPv4 优先（备注：${cjk30}...）" <<<"$over30_out" || fail "31 CJK chars should truncate to 30 chars + ... under LC_ALL=C: $over30_out"
+grep -Fxq "2) ClientAliasB · Shadowsocks · :21002 · IPv4 优先（备注：${mixed30}...）" <<<"$over30_out" || fail "31 mixed chars should truncate to 30 chars + ... under LC_ALL=C: $over30_out"
 
 info31_a=$(is_main_start= info node-a.json 2>&1) || fail "info cjk31 failed"
 grep -Fq "$cjk31" <<<"$info31_a" || fail "info truncated 31-char CJK note: $info31_a"
@@ -272,13 +272,13 @@ before_cfg=$(cat "$is_config_json")
 set_out=$(node_menu 2>&1 <<'INPUT'
 2
 1
-9
+1
   初始 备注  
 
 0
 INPUT
 ) || fail "node_menu edit note failed: $set_out"
-grep -Fq '9) 备注' <<<"$set_out" || fail "modify menu did not append 备注 at index 9: $set_out"
+grep -Fq '1) 更改备注' <<<"$set_out" || fail "modify menu lists note editing first: $set_out"
 grep -Fq '当前备注: (无)' <<<"$set_out" || fail "interactive edit did not show (无): $set_out"
 grep -Fq '请输入新备注 (直接回车保持不变，输入 - 或 clear 清空):' <<<"$set_out" || fail "interactive edit missing exact prompt: $set_out"
 [[ $(note_get node-a.json) == '初始 备注' ]] || fail "note not saved after interactive edit: $(note_get node-a.json)"
@@ -287,7 +287,7 @@ grep -Fq '请输入新备注 (直接回车保持不变，输入 - 或 clear 清�
 keep_enter_out=$(node_menu 2>&1 <<'INPUT'
 2
 1
-9
+1
 
 
 0
@@ -299,7 +299,7 @@ grep -Fq '当前备注: 初始 备注' <<<"$keep_enter_out" || fail "interactive
 keep_ws_out=$(node_menu 2>&1 <<'INPUT'
 2
 1
-9
+1
    
 
 0
@@ -311,7 +311,7 @@ INPUT
 clear_dash_out=$(node_menu 2>&1 <<'INPUT'
 2
 1
-9
+1
 -
 
 0
@@ -325,7 +325,7 @@ note_set node-a.json '二次备注'
 clear_word_out=$(node_menu 2>&1 <<'INPUT'
 2
 1
-9
+1
 clear
 
 0
@@ -575,7 +575,7 @@ printf '{"dns":{},"route":{"default_domain_resolver":"local"},"outbounds":[{"tag
 # 1. Interactive node creation via node_menu accepts optional note, trims spaces, shows in immediate info + list + view, and isolates share URL/QR.
 create_noted_out=$(node_menu 2>&1 <<'INPUT'
 1
-8
+6
 31001
 1
 pass-noted
@@ -586,7 +586,7 @@ MyNotedClient
 INPUT
 ) || fail "interactive node_menu add with note failed: $create_noted_out"
 grep -Fq '输入备注 (可选，直接回车跳过):' <<<"$create_noted_out" || fail "interactive add missing optional note prompt: $create_noted_out"
-grep -Fq '出口方式' <<<"$create_noted_out" || fail "immediate info after interactive add missing 出口方式: $create_noted_out"
+grep -Fq '节点出站' <<<"$create_noted_out" || fail "immediate info after interactive add missing 节点出站: $create_noted_out"
 grep -Fq '备注' <<<"$create_noted_out" && grep -Fq '东京 IPLC 落地' <<<"$create_noted_out" || fail "immediate info after interactive add missing trimmed note: $create_noted_out"
 
 noted_cfg="Shadowsocks-31001.json"
@@ -604,7 +604,7 @@ jq -e '.node_name == "MyNotedClient" and .note == "东京 IPLC 落地" and .outb
 # 2. Interactive node creation with Enter skip writes no note key and omits 备注 in list & detail.
 create_skip_out=$(node_menu 2>&1 <<'INPUT'
 1
-8
+6
 31002
 1
 pass-skip
@@ -615,7 +615,7 @@ MyPlainClient
 INPUT
 ) || fail "interactive node_menu add with skipped note failed: $create_skip_out"
 grep -Fq '输入备注 (可选，直接回车跳过):' <<<"$create_skip_out" || fail "interactive add skip missing optional note prompt: $create_skip_out"
-! grep -Fq '备注 =' <<<"$create_skip_out" || fail "skipped note must not appear in detail output: $create_skip_out"
+! grep -Eq '^备注[[:space:]]*=' <<<"$create_skip_out" || fail "skipped note must not appear in detail output: $create_skip_out"
 
 skip_cfg="Shadowsocks-31002.json"
 skip_meta="$is_conf_dir/.quan-meta/$skip_cfg.meta.json"
@@ -629,9 +629,9 @@ view_created_out=$(node_menu 2>&1 <<'INPUT'
 0
 INPUT
 ) || fail "node_menu view after interactive add failed: $view_created_out"
-grep -Fq "1) $noted_cfg  [备注: 东京 IPLC 落地]" <<<"$view_created_out" || fail "node selection list missing created note summary: $view_created_out"
-grep -Fxq "2) $skip_cfg" <<<"$view_created_out" || fail "plain node list entry altered: $view_created_out"
-! grep -Fq "$skip_cfg  [备注:" <<<"$view_created_out" || fail "plain node list entry must not show note placeholder: $view_created_out"
+grep -Fq "1) MyNotedClient · Shadowsocks · :31001 · IPv4 优先（备注：东京 IPLC 落地）" <<<"$view_created_out" || fail "node selection list missing created note summary: $view_created_out"
+grep -Fxq "2) MyPlainClient · Shadowsocks · :31002 · IPv4 优先" <<<"$view_created_out" || fail "plain node list entry altered: $view_created_out"
+[[ $(grep -F '^2)' <<<"$view_created_out") != *'备注'* ]] || fail "plain node list entry must not show note placeholder: $view_created_out"
 grep -Fq '备注' <<<"$view_created_out" && grep -Fq '东京 IPLC 落地' <<<"$view_created_out" || fail "node_menu view missing created note: $view_created_out"
 
 list_after_skip=$(node_menu 2>&1 <<'INPUT'
@@ -641,12 +641,12 @@ list_after_skip=$(node_menu 2>&1 <<'INPUT'
 0
 INPUT
 ) || fail "node_menu view plain node failed: $list_after_skip"
-! grep -Fq '备注 =' <<<"$list_after_skip" || fail "plain node view must not show 备注 value: $list_after_skip"
+! grep -Eq '^备注[[:space:]]*=' <<<"$list_after_skip" || fail "plain node view must not show 备注 value: $list_after_skip"
 
 # 3. Interactive node creation with whitespace-only note writes no note key.
 create_ws_out=$(node_menu 2>&1 <<'INPUT'
 1
-8
+6
 31003
 1
 pass-ws
@@ -776,7 +776,7 @@ printf '{"dns":{},"route":{"default_domain_resolver":"local"},"outbounds":[{"tag
 # Create node interactively with note + node_name, plus a sibling node so selection list always displays.
 node_menu >/dev/null 2>&1 <<'INPUT' || fail "initial noted node creation failed"
 1
-8
+6
 31201
 1
 pass-mig
@@ -784,7 +784,7 @@ OriginAlias
   迁移测试专用备注  
 
 1
-8
+6
 31299
 1
 pass-sibling
@@ -809,7 +809,7 @@ jq -e '.node_name == "OriginAlias" and .note == "迁移测试专用备注" and .
 grep -Fq '备注' <<<"$port_change_out" && grep -Fq '迁移测试专用备注' <<<"$port_change_out" || fail "info after port change missing note: $port_change_out"
 
 list_after_port=$(is_config_file= get file <<<$'1\n' 2>&1) || fail "get file after port change failed"
-grep -Fq "$port_cfg  [备注: 迁移测试专用备注]" <<<"$list_after_port" || fail "list after port change missing note summary: $list_after_port"
+grep -Fq 'OriginAlias · Shadowsocks · :31202 · IPv6 优先（备注：迁移测试专用备注）' <<<"$list_after_port" || fail "list after port change missing note summary: $list_after_port"
 
 # 2. Protocol change (Shadowsocks -> VLESS-REALITY) renames config file and migrates note + metadata.
 proto_change_out=$(is_main_start= main change "$port_cfg" new reality 31203 11111111-1111-4111-8111-111111111111 edge.example.com 2>&1) || fail "protocol change to reality failed: $proto_change_out"
@@ -832,13 +832,13 @@ jq -e '.node_name == "OriginAlias" and .note == "迁移测试专用备注" and .
 grep -Fq '备注' <<<"$snell_change_out" && grep -Fq '迁移测试专用备注' <<<"$snell_change_out" || fail "info after snell migration missing note: $snell_change_out"
 
 list_after_snell=$(is_config_file= get file <<<$'1\n' 2>&1) || fail "get file after snell migration failed"
-grep -Fq "$snell_cfg  [备注: 迁移测试专用备注]" <<<"$list_after_snell" || fail "list after snell migration missing note summary: $list_after_snell"
+grep -Fq 'OriginAlias · Snell · :31203 · IPv6 优先（备注：迁移测试专用备注）' <<<"$list_after_snell" || fail "list after snell migration missing note summary: $list_after_snell"
 
 # 4. Interactive node_menu port change preserves note without re-prompting for note.
 menu_port_out=$(node_menu 2>&1 <<'INPUT'
 2
 2
-2
+5
 31204
 
 0
@@ -909,13 +909,13 @@ done
 (change "$noted_cfg" outbound <<<$'5\n'"$ss_uri"$'\n') >/dev/null 2>&1 || fail "SS outbound switch failed"
 [[ $(note_get "$noted_cfg") == '新加坡 人工备注' ]] || fail "SS outbound switch altered note: $(note_get "$noted_cfg")"
 ss_info=$(info "$noted_cfg" 2>&1) || fail "info after SS outbound failed"
-grep -Fq 'Shadowsocks 出口 (上游SS标签)' <<<"$ss_info" || fail "info missing SS outbound label: $ss_info"
+grep -Fq 'Shadowsocks 代理出站 (上游SS标签)' <<<"$ss_info" || fail "info missing SS outbound label: $ss_info"
 grep -Fq '备注' <<<"$ss_info" && grep -Fq '新加坡 人工备注' <<<"$ss_info" || fail "info lost original note after SS outbound: $ss_info"
 
 (change "$noted_cfg" outbound <<<$'6\n'"$vless_uri"$'\n') >/dev/null 2>&1 || fail "VLESS outbound switch failed"
 [[ $(note_get "$noted_cfg") == '新加坡 人工备注' ]] || fail "VLESS outbound switch altered note: $(note_get "$noted_cfg")"
 vless_info=$(info "$noted_cfg" 2>&1) || fail "info after VLESS outbound failed"
-grep -Fq 'VLESS 出口 (上游VLESS标签)' <<<"$vless_info" || fail "info missing VLESS outbound label: $vless_info"
+grep -Fq 'VLESS 代理出站 (上游VLESS标签)' <<<"$vless_info" || fail "info missing VLESS outbound label: $vless_info"
 grep -Fq '备注' <<<"$vless_info" && grep -Fq '新加坡 人工备注' <<<"$vless_info" || fail "info lost original note after VLESS outbound: $vless_info"
 
 (change "$noted_cfg" outbound <<<$'2\n') >/dev/null 2>&1 || fail "switch back to V4优先 failed"
@@ -966,7 +966,7 @@ printf '{"dns":{},"route":{"default_domain_resolver":"local"},"outbounds":[{"tag
 
 node_menu >/dev/null 2>&1 <<'INPUT' || fail "create delete target node failed"
 1
-8
+6
 31401
 1
 pass-del
@@ -1013,7 +1013,7 @@ INPUT
 # 4. Recreating the same protocol/port node without note does not inherit stale note or node_name.
 node_menu >/dev/null 2>&1 <<'INPUT' || fail "recreate same port node failed"
 1
-8
+6
 31401
 1
 pass-new

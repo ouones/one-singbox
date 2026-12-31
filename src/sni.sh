@@ -922,7 +922,7 @@ sni_interactive_auto() {
         while :; do
             menu_select parent sni_fallback_choice "\n请选择回退方式:\n" \
                 "使用默认海外域名 $default_domain（含四重体检）" \
-                "手动输入自定义域名（含四重体检）"
+                "手动输入域名（含四重体检）"
             pick=$?
             [[ $pick == 2 ]] && return 2
             [[ $pick == 0 ]] || return 1
@@ -971,8 +971,8 @@ sni_interactive_pick() {
         is_default_arg='自动测速优选（推荐）'
         menu_select parent sni_choice "\n请选择 REALITY SNI 获取方式:\n" \
             '自动测速优选（推荐）' \
-            '手动输入自定义域名（含四重体检）' \
-            '快速免测默认'
+            '手动输入域名（含四重体检）' \
+            '免测使用默认海外域名'
         pick_status=$?
         if [[ $had_default ]]; then
             is_default_arg=$previous_default

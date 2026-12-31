@@ -16,8 +16,8 @@ outbound_mode_display_name() {
     "V4优先") echo "IPv4 优先" ;;
     "仅V4") echo "仅 IPv4" ;;
     "仅V6") echo "仅 IPv6" ;;
-    "SS 出站") echo "Shadowsocks 出口" ;;
-    "VLESS 出站") echo "VLESS 出口" ;;
+    "SS 出站") echo "Shadowsocks 代理出站" ;;
+    "VLESS 出站") echo "VLESS 代理出站" ;;
     *) echo "$1" ;;
     esac
 }

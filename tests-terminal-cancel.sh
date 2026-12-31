@@ -533,7 +533,7 @@ def verify(core_file):
     proc, status = run_case(
         "kernel-log",
         core_file,
-        ["请选择服务操作", b"5\n", "按 Ctrl+C", b"\x03", "请选择服务操作", b"0\n"],
+        ["请选择内核服务操作", b"5\n", "按 Ctrl+C", b"\x03", "请选择内核服务操作", b"0\n"],
     )
     if status != 0:
         raise AssertionError(f"kernel-log: panel did not return to the kernel menu (status {status})\n{proc.text()}")
@@ -543,7 +543,7 @@ def verify(core_file):
     proc, status = run_case(
         "kernel-log-terminated",
         core_file,
-        ["请选择服务操作", b"5\n", "按 Ctrl+C", "请选择服务操作", b"0\n"],
+        ["请选择内核服务操作", b"5\n", "按 Ctrl+C", "请选择内核服务操作", b"0\n"],
     )
     if status != 0:
         raise AssertionError(f"kernel-log-terminated: panel did not return to the kernel menu (status {status})\n{proc.text()}")
@@ -579,7 +579,7 @@ def verify(core_file):
     proc, status = run_case(
         "kernel-log-missing",
         core_file,
-        ["请选择服务操作", b"5\n", "无法找到 log 文件", "按回车返回菜单。", b"\n", "请选择服务操作", b"0\n"],
+        ["请选择内核服务操作", b"5\n", "无法找到 log 文件", "按回车返回菜单。", b"\n", "请选择内核服务操作", b"0\n"],
     )
     if status != 0:
         raise AssertionError(f"kernel-log-missing: panel did not return to the kernel menu (status {status})\n{proc.text()}")
@@ -587,7 +587,7 @@ def verify(core_file):
     proc, status = run_case(
         "system-input",
         core_file,
-        ["请选择系统设置", b"2\n", "DNS_INPUT", "请输入 DNS:", b"\x03", "已取消当前操作", b"\n", "请选择系统设置", b"0\n"],
+        ["请选择系统工具操作", b"1\n", "DNS_INPUT", "请输入 DNS:", b"\x03", "已取消当前操作", b"\n", "请选择系统工具操作", b"0\n"],
     )
     if status != 0:
         raise AssertionError(f"system-input: menu did not exit normally after return (status {status})\n{proc.text()}")
@@ -596,17 +596,17 @@ def verify(core_file):
     verify_system_impact_cancel(
         "system-impact-bbr",
         core_file,
-        b"1\n",
+        b"3\n",
         "操作对象：系统内核拥塞控制（BBR）",
-        "请选择系统设置",
+        "请选择系统工具操作",
         "bbr-applied",
     )
     verify_system_impact_cancel(
         "system-impact-dns",
         core_file,
-        b"2\n",
+        b"1\n",
         "操作对象：DNS 配置：1.1.1.1",
-        "请选择系统设置",
+        "请选择系统工具操作",
         "dns-created",
         send_before_page=["请输入 DNS:", b"1.1.1.1\n"],
     )
@@ -615,7 +615,7 @@ def verify(core_file):
         core_file,
         b"1\n",
         "操作对象：sing-box 内核",
-        "请选择要更新的软件",
+        "请选择要更新的组件",
         "update-applied",
     )
     verify_system_impact_cancel(
@@ -623,7 +623,7 @@ def verify(core_file):
         core_file,
         b"3\n",
         "操作对象：sing-box 内核服务（停止）",
-        "请选择服务操作",
+        "请选择内核服务操作",
         "service-applied",
     )
     verify_system_impact_cancel(
@@ -631,7 +631,7 @@ def verify(core_file):
         core_file,
         b"4\n",
         "操作对象：sing-box 内核服务（重启）",
-        "请选择服务操作",
+        "请选择内核服务操作",
         "service-applied",
     )
 

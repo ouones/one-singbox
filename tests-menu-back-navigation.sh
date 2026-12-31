@@ -87,16 +87,16 @@ info() {
 fail() { echo "FAIL(sub-pages): $*" >&2; exit 1; }
 
 # 协议：按 0 退回选择修改项，且不再出现「已取消添加节点」文案。
-output=$(printf '1\n1\n0\n0\n0\n' | change 2>&1); status=$?
+output=$(printf '1\n4\n0\n0\n0\n' | change 2>&1); status=$?
 [[ $status == 2 ]] || fail "协议按 0 后退回选择修改项、再逐级退回: status=$status output=$output"
 [[ $(grep -Fc '选择协议:' <<<"$output") == 1 ]] || fail "协议选择页应显示一次: $output"
 [[ $(grep -Fc '请选择更改:' <<<"$output") == 2 ]] || fail "协议按 0 应退回选择修改项: $output"
 [[ $output != *'已取消添加节点，返回节点管理菜单。'* ]] || fail "修改协议按 0 不应出现添加节点的取消文案: $output"
 
 # 出口方式：按 0 退回选择修改项。
-output=$(printf '1\n4\n0\n0\n0\n' | change 2>&1); status=$?
+output=$(printf '1\n1\n0\n0\n0\n' | change 2>&1); status=$?
 [[ $status == 2 ]] || fail "出口方式按 0 后退回选择修改项、再逐级退回: status=$status output=$output"
-[[ $(grep -Fc '选择出口方式:' <<<"$output") == 1 ]] || fail "出口方式选择页应显示一次: $output"
+[[ $(grep -Fc '选择节点出站方式:' <<<"$output") == 1 ]] || fail "出口方式选择页应显示一次: $output"
 [[ $(grep -Fc '请选择更改:' <<<"$output") == 2 ]] || fail "出口方式按 0 应退回选择修改项: $output"
 CASE
 
@@ -133,7 +133,7 @@ is_main_start=1
 port=32002
 fail() { echo "FAIL(add-ss): $*" >&2; exit 1; }
 
-output=$(printf '8\n0\n8\n0\n0\n' | add 2>&1); status=$?
+output=$(printf '6\n0\n6\n0\n0\n' | add 2>&1); status=$?
 [[ $status == 2 ]] || fail "选择协议按 0 取消添加应退回节点管理: status=$status output=$output"
 [[ $(grep -Fc '选择协议:' <<<"$output") == 3 ]] || fail "选择加密方式按 0 应退回选择协议: $output"
 [[ $(grep -Fc '选择加密方式:' <<<"$output") == 2 ]] || fail "重新选择 Shadowsocks 后应再次显示加密方式: $output"
@@ -163,7 +163,7 @@ output=$(printf '6\n' | dns_set 2>&1); status=$?
 
 reset_config
 output=$(printf '1\nn\n0\n' | dns_set 2>&1); status=$?
-[[ $status == 2 ]] || fail "系统影响确认取消后按 0 退回系统设置: status=$status output=$output"
+[[ $status == 2 ]] || fail "系统影响确认取消后按 0 退回系统工具: status=$status output=$output"
 [[ $(grep -Fc '请选择 DNS' <<<"$output") == 2 ]] || fail "系统影响确认选 N 后应回到选择 DNS: $output"
 [[ $(grep -Fc '已取消。' <<<"$output") == 1 ]] || fail "系统影响确认取消应提示一次: $output"
 [[ $(cat "$is_config_json") == "$config_before" ]] || fail '取消系统影响确认不应改写 DNS 配置'

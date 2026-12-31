@@ -697,10 +697,10 @@ assert_tty '请输入编号'
 assert_tty '（0 退出）'
 assert_tty_not 'SNI 四重体检'
 
-run_tty_case menu-entry-zero '6\n0\n\n0\n' 0 "${tty_common_env[@]}"
-assert_tty 'REALITY SNI 测速与体检'
+run_tty_case menu-entry-zero '5\n0\n\n0\n' 0 "${tty_common_env[@]}"
+assert_tty 'REALITY SNI 测速优选与四重体检'
 assert_tty 'SNI 测速排行'
 assert_tty '按回车返回菜单。'
-[[ $(grep -Fc '请选择系统设置' <<<"$tty_output") -ge 2 ]] || fail "menu did not redraw after leaving the SNI entry"
+[[ $(grep -Fc '请选择系统工具操作' <<<"$tty_output") -ge 2 ]] || fail "menu did not redraw after leaving the SNI entry"
 
 echo 'All SNI check tests passed.'

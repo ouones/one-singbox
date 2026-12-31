@@ -126,7 +126,7 @@ run_update_no_change_case() {
     pause_line=$(awk 'index($0, "按回车返回菜单。") { print NR; exit }' <<<"$output")
     return_line=$(awk 'index($0, "按回车返回菜单。") { paused=1 } paused && index($0, "0) 返回上级") { print NR; exit }' <<<"$output")
     [[ $message_line -lt $pause_line && $pause_line -lt $return_line ]] || fail "no-change, pause, and parent menu out of order: $output"
-    [[ $(grep -o '请选择要更新的软件' <<<"$output" | wc -l) == 2 ]] || fail "Enter did not return to update menu: $output"
+    [[ $(grep -o '请选择要更新的组件' <<<"$output" | wc -l) == 2 ]] || fail "Enter did not return to update menu: $output"
 }
 
 run_custom_update_no_change_case() {
@@ -177,7 +177,7 @@ run_status_color_case() {
         pause_line=$(awk 'index($0, "按回车返回菜单。") { print NR; exit }' <<<"$output")
         return_line=$(awk 'index($0, "按回车返回菜单。") { paused=1 } paused && index($0, "0) 返回上级") { print NR; exit }' <<<"$output")
         [[ $status_line -lt $pause_line && $pause_line -lt $return_line ]] || fail "status, pause, and service menu out of order ($test_state): $output"
-        [[ $(grep -o '请选择服务操作' <<<"$output" | wc -l) == 2 ]] || fail "Enter did not return to service menu ($test_state): $output"
+        [[ $(grep -o '请选择内核服务操作' <<<"$output" | wc -l) == 2 ]] || fail "Enter did not return to service menu ($test_state): $output"
     done
 }
 

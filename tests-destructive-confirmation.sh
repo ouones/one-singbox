@@ -243,7 +243,7 @@ printf "RELOADED_PANEL\n"' "$case_dir/reinstall/sing-box" "$case_dir/reinstall/s
                 is_openrc=
                 touch "$is_core_dir/qrcode-dependency-checked"
                 is_main_menu
-            ' <<<$'5\n5\n'"$input"$'\n0\n0\n' 2>&1
+            ' <<<$'5\n6\n'"$input"$'\n0\n0\n' 2>&1
         )
         [[ $output == *'sing-box 程序、服务和配置'* && $output == *'日志维护服务及日志'* && $output == *'one-singbox 程序、脚本和快捷命令'* ]] || fail "input '$input' did not explain the reinstall removal scope: $output"
         [[ $output == *'Caddy 未安装，不涉及 Caddy 删除'* ]] || fail "input '$input' did not explain the Caddy scope: $output"

@@ -208,7 +208,7 @@ note_format_list_label() {
     [[ $cfg ]] && note=$(note_get "$cfg")
     if [[ $note ]]; then
         summary=$(note_summary "$note")
-        printf '%s  [备注: %s]\n' "$base_label" "${summary:-$note}"
+        printf '%s（备注：%s）\n' "$base_label" "${summary:-$note}"
     else
         printf '%s\n' "$base_label"
     fi

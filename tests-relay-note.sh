@@ -205,9 +205,9 @@ cjk33="${cjk30}甲乙丙"
 main relay add 11002 203.0.113.12 21002 "$cjk33" >/dev/null 2>&1 || fail "add 11002 failed"
 
 list_out=$(main relay list 2>&1) || fail "relay list failed: $list_out"
-grep -Fxq '监听端口 11000 -> 目标 203.0.113.10:21000 (TCP/UDP)' <<<"$list_out" || fail "plain relay entry altered or added placeholder: $list_out"
-grep -Fxq '监听端口 11001 -> 目标 203.0.113.11:21001 (TCP/UDP)  [备注: 日本 东京 IPLC]' <<<"$list_out" || fail "short noted relay entry mismatch: $list_out"
-grep -Fxq "监听端口 11002 -> 目标 203.0.113.12:21002 (TCP/UDP)  [备注: ${cjk30}...]" <<<"$list_out" || fail "long noted relay entry summary mismatch: $list_out"
+grep -Fxq '监听 :11000 → 203.0.113.10:21000（TCP/UDP）' <<<"$list_out" || fail "plain relay entry altered or added placeholder: $list_out"
+grep -Fxq '监听 :11001 → 203.0.113.11:21001（TCP/UDP）（备注：日本 东京 IPLC）' <<<"$list_out" || fail "short noted relay entry mismatch: $list_out"
+grep -Fxq "监听 :11002 → 203.0.113.12:21002（TCP/UDP）（备注：${cjk30}...）" <<<"$list_out" || fail "long noted relay entry summary mismatch: $list_out"
 CASE
 }
 
@@ -413,7 +413,7 @@ empty_menu_out=$(relay_menu 2>&1 <<'INPUT'
 0
 INPUT
 ) || fail "empty relay_menu navigation failed: $empty_menu_out"
-for item in '1) 添加' '2) 查看' '3) 备注' '4) 删除' '0) 返回上级'; do
+for item in '1) 添加端口转发' '2) 查看端口转发' '3) 编辑备注' '4) ' '删除端口转发' '0) 返回上级'; do
     grep -Fq "$item" <<<"$empty_menu_out" || fail "relay_menu missing item '$item': $empty_menu_out"
 done
 [[ $(grep -Fc '暂无端口转发，请先添加' <<<"$empty_menu_out") == 2 ]] || fail "options 3 and 4 should both show empty state when no relays exist: $empty_menu_out"
@@ -536,7 +536,7 @@ main relay add 14000 203.0.113.20 24000 >/dev/null 2>&1 || fail "rebuild 14000 f
 rebuilt_info=$(main relay info 14000 2>&1)
 [[ $rebuilt_info != *'备注:'* && $rebuilt_info != *'旧端口转发备注'* ]] || fail "rebuilt relay info exposed old note: $rebuilt_info"
 rebuilt_list=$(main relay list 2>&1)
-grep -Fxq '监听端口 14000 -> 目标 203.0.113.20:24000 (TCP/UDP)' <<<"$rebuilt_list" || fail "rebuilt relay list polluted by old note: $rebuilt_list"
+grep -Fxq '监听 :14000 → 203.0.113.20:24000（TCP/UDP）' <<<"$rebuilt_list" || fail "rebuilt relay list polluted by old note: $rebuilt_list"
 
 # 3. Deleting a relay without metadata succeeds cleanly.
 (main relay delete 14002) >/dev/null 2>&1 || fail "deleting plain relay 14002 failed"

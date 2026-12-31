@@ -71,7 +71,7 @@ main change VLESS-REALITY-12345.json entry 127.0.0.1 >/dev/null || fail 'entry c
 jq -e '.inbounds[0].listen == "127.0.0.1"' "$is_conf_dir/VLESS-REALITY-12345.json" >/dev/null || fail 'entry changes listener'
 [[ $(cat "$workdir/active-listen" 2>/dev/null) == 127.0.0.1 ]] || fail 'entry change applies the listener to the running service'
 unset is_change_id
-printf '8\n127.0.0.2\n' | main change VLESS-REALITY-12345.json >/dev/null 2>&1 || fail 'menu entry change'
+printf '4\n127.0.0.2\n' | main change VLESS-REALITY-12345.json >/dev/null 2>&1 || fail 'menu entry change'
 [[ $(cat "$workdir/active-listen") == 127.0.0.2 ]] || fail 'menu entry change applies the listener to the running service'
 main change VLESS-REALITY-12345.json entry 127.0.0.1 >/dev/null || fail 'restore entry after menu change'
 main change VLESS-REALITY-12345.json port 12346 >/dev/null || fail 'port change'
