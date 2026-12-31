@@ -106,11 +106,12 @@ FAKE_PGREP
 assert_cli_restart_failure() {
     local name=$1 with_caddy=$2 fail_unit=$3 forbidden_text=$4
     shift 4
-    local case_dir entry service_log out rc
+    local case_dir entry service_log out rc config_before
     case_dir=$(setup_entry_fixture "$name" "$with_caddy")
     entry="$case_dir/root/etc/sing-box/sh/sing-box.sh"
     service_log="$case_dir/service.log"
     : >"$service_log"
+    config_before=$(sha256sum "$case_dir/root/etc/sing-box/config.json")
 
     if [[ $name == relay-del ]]; then
         printf '%s\n' '{"inbounds":[{"tag":"relay-12000.json","type":"direct","listen":"::","listen_port":12000,"override_address":"203.0.113.10","override_port":20000}]}' >"$case_dir/root/etc/sing-box/conf/relay-12000.json"
@@ -126,6 +127,11 @@ assert_cli_restart_failure() {
         [[ $out != *"$forbidden_text"* ]] || fail "$name: printed misleading success '$forbidden_text' on restart failure: $out"
     fi
     grep -Fq "restart $fail_unit" "$service_log" || fail "$name: restart $fail_unit was not attempted: $(cat "$service_log")"
+    if [[ $name == node-add ]]; then
+        [[ ! -e "$case_dir/root/etc/sing-box/conf/Shadowsocks-21001.json" ]] || fail "$name: failed add left node config behind"
+        [[ ! -e "$case_dir/root/etc/sing-box/conf/.quan-meta/Shadowsocks-21001.json.meta.json" ]] || fail "$name: failed add left node metadata behind"
+        [[ $(sha256sum "$case_dir/root/etc/sing-box/config.json") == "$config_before" ]] || fail "$name: failed add changed the runtime config"
+    fi
 }
 
 # 1. Critical write paths via sing-box.sh CLI

@@ -701,7 +701,7 @@ edit_node_outbound_mode() {
 create() {
     case $1 in
     server)
-        local previous_config_file is_snell_tmp_file node_migration_applied new_node_lock new_node_transport
+        local previous_config_file is_snell_tmp_file node_migration_applied new_node_lock new_node_transport lifecycle_metadata_json
         [[ $is_change ]] && previous_config_file=$is_config_file
         is_tls=none
         get new
@@ -757,6 +757,18 @@ create() {
             msg
             return
         }
+        if [[ ! $is_change ]]; then
+            lifecycle_metadata_json=$(jq -cn \
+                --arg node_name "${is_custom_node_name:-}" \
+                --arg note "${is_custom_node_note:-}" \
+                '{outbound_mode:"V4优先"}
+                | if ($node_name | length) > 0 then .node_name = $node_name else . end
+                | if ($note | length) > 0 then .note = $note else . end') || {
+                [[ $is_snell_tmp_file ]] && rm -f "$is_snell_tmp_file"
+                err "无法构造节点元数据."
+                return 1
+            }
+        fi
         node_migration_applied=
         shared_config_lock || { err "${shared_config_error:-无法获取公共配置锁}"; return 1; }
         new_node_lock=1
@@ -792,21 +804,17 @@ create() {
                     rm -rf "$is_caddy_conf/$is_del_host.conf" "$is_caddy_conf/$is_del_host.conf.add"
                 fi
             fi
-        elif [[ ${2,,} == snell ]]; then
-            if ! mv -f "$is_snell_tmp_file" "$is_json_file"; then
-                rm -f "$is_snell_tmp_file"
-                [[ $new_node_lock ]] && shared_config_unlock
-                err "保存 Snell 配置失败, 原有配置未改变."
-                return 1
-            fi
         else
-            cat <<<"$is_new_json" >"$is_json_file"
+            [[ $is_snell_tmp_file ]] && rm -f "$is_snell_tmp_file"
+            apply_node_config_lifecycle add "" "$is_config_name" "$is_new_json" "$lifecycle_metadata_json" || {
+                shared_config_unlock
+                err "$node_lifecycle_error"
+                return 1
+            }
+            node_migration_applied=1
         fi
         [[ $is_config_name ]] && is_config_file=$is_config_name
         [[ $is_change && $previous_config_file && $previous_config_file != "$is_config_name" ]] && msg "\n配置文件修改成功: $(_green "$previous_config_file") -> $(_green "$is_config_name")\n"
-        if [[ ! $is_change ]]; then
-            meta_set "$is_config_name" outbound_mode "V4优先"
-        fi
         if [[ ! $node_migration_applied ]]; then
             sync_runtime_node_outbound_modes "$is_config_json" "$is_config_json" "$is_conf_dir" 1 || {
                 [[ ! $is_change ]] && rm -f "$is_json_file" "$is_conf_dir/.quan-meta/$is_config_name.meta.json"
@@ -814,10 +822,6 @@ create() {
                 err "节点代理路由同步失败: ${runtime_sync_error:-未知错误}"
                 return 1
             }
-            if [[ $is_new_install ]]; then
-                # config.json
-                create config.json
-            fi
         fi
         [[ $new_node_lock ]] && shared_config_unlock
         # caddy auto tls
@@ -2124,13 +2128,6 @@ add() {
         [[ $caddy_shared_lock ]] && shared_config_unlock
         return "$add_rc"
     }
-    if [[ ! $is_change && ! $is_gen && $is_config_name ]]; then
-        [[ $is_custom_node_name ]] && meta_set "$is_config_name" node_name "$is_custom_node_name"
-        if [[ $is_custom_node_note ]]; then
-            note_set "$is_config_name" "$is_custom_node_note"
-        fi
-    fi
-
     # show config info.
     info
     [[ $caddy_shared_lock ]] && shared_config_unlock
