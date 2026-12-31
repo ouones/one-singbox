@@ -41,9 +41,9 @@ bash .claude/skills/one-singbox-port-exclusivity/check.sh
 
 ## 当前状态与已知发现
 
-**同步提交**：`928c20e5b9ab7164d9a8c417ef4d98fb86a4c611` + 未提交修复（`src/core.sh` 节点修改路径已保存端口扫描）；提交后请把同步提交前移到新 HEAD。
+**同步提交**：`9a2203b22673ba025ad5ed5c308fb340b7dee94e`
 
-当前工作区检查**通过**：
+当前检查**通过**：
 
 ```
 PASS: saved-config port exclusivity holds in scope (128 transitions, 16 states, depth <= 3, ports 10001 10002)
