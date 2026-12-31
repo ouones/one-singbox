@@ -125,44 +125,10 @@ relay_add() {
     relay_warn_security
 }
 
-# Build one-line relay label into <target-var> and store its listener port in relay_entry_port.
-relay_entry_label() {
-    local file=$1 target_var=$2 l_port r_addr r_port cfg_name entry_label
-    l_port=$(jq -r '.inbounds[0].listen_port // empty' "$file" 2>/dev/null)
-    r_addr=$(jq -r '.inbounds[0].override_address // empty' "$file" 2>/dev/null)
-    r_port=$(jq -r '.inbounds[0].override_port // empty' "$file" 2>/dev/null)
-    cfg_name=${file##*/}
-    [[ $l_port ]] || l_port=${cfg_name#relay-}
-    l_port=${l_port%.json}
-    relay_entry_port=$l_port
-    entry_label=$(note_format_list_label "$cfg_name" "监听 :$l_port → $r_addr:$r_port（TCP/UDP）")
-    printf -v "$target_var" '%s' "$entry_label"
-}
-
-relay_menu_summary() {
-    local file label index=0
-    local -a files=()
-    shopt -s nullglob
-    files=("$is_conf_dir"/relay-*.json)
-    shopt -u nullglob
-    ((${#files[@]} > 0)) || return 0
-    printf '\n当前端口转发（%s）\n' "${#files[@]}"
-    for file in "${files[@]}"; do
-        index=$((index + 1))
-        ((index > 5)) && break
-        relay_entry_label "$file" label
-        printf '%s. %s\n' "$index" "$label"
-    done
-    if ((${#files[@]} > 5)); then
-        printf '共 %s 个，其余在「查看端口转发」中列出\n' "${#files[@]}"
-    fi
-    return 0
-}
-
 # Print existing relays as a numbered menu and store the selected listener port in <target-var>.
 # Returns 0 with a selection, 2 when the user picks "0) 返回上级", and 1 when nothing can be listed.
 relay_select_port() {
-    local prompt=$1 target_var=$2 file label choice_status relay_pick=
+    local prompt=$1 target_var=$2 file l_port r_addr r_port cfg_name base_label choice_status relay_pick=
     local -a files=() ports=() labels=()
     if ! relay_menu_has_entries; then
         relay_list
@@ -172,9 +138,15 @@ relay_select_port() {
     files=("$is_conf_dir"/relay-*.json)
     shopt -u nullglob
     for file in "${files[@]}"; do
-        relay_entry_label "$file" label
-        ports+=("$relay_entry_port")
-        labels+=("$label")
+        l_port=$(jq -r '.inbounds[0].listen_port // empty' "$file")
+        r_addr=$(jq -r '.inbounds[0].override_address // empty' "$file")
+        r_port=$(jq -r '.inbounds[0].override_port // empty' "$file")
+        cfg_name=${file##*/}
+        [[ $l_port ]] || l_port=${cfg_name#relay-}
+        l_port=${l_port%.json}
+        ports+=("$l_port")
+        base_label="监听 :$l_port → $r_addr:$r_port（TCP/UDP）"
+        labels+=("$(note_format_list_label "$cfg_name" "$base_label")")
     done
     menu_select parent relay_pick "$prompt" "${labels[@]}"
     choice_status=$?
@@ -204,7 +176,7 @@ relay_info() {
 }
 
 relay_list() {
-    local files count=0 file label
+    local files count=0 file l_port r_addr r_port cfg_name base_label
     shopt -s nullglob
     files=("$is_conf_dir"/relay-*.json)
     shopt -u nullglob
@@ -218,8 +190,12 @@ relay_list() {
     fi
     msg "\n------------- 端口转发列表 -------------"
     for file in "${files[@]}"; do
-        relay_entry_label "$file" label
-        printf '%s\n' "$label"
+        l_port=$(jq -r '.inbounds[0].listen_port // empty' "$file")
+        r_addr=$(jq -r '.inbounds[0].override_address // empty' "$file")
+        r_port=$(jq -r '.inbounds[0].override_port // empty' "$file")
+        cfg_name=${file##*/}
+        base_label="监听 :$l_port → $r_addr:$r_port（TCP/UDP）"
+        printf '%s\n' "$(note_format_list_label "$cfg_name" "$base_label")"
         ((count++))
     done
     msg "------------------------------------"
@@ -310,7 +286,6 @@ relay_menu_empty_state() {
 relay_menu() {
     local choice_status
     while :; do
-        relay_menu_summary
         menu_select parent is_relay_action "\n请选择端口转发操作:\n" "添加端口转发" "查看端口转发" "编辑备注" "$(_red "删除端口转发")"
         choice_status=$?
         [[ $choice_status == 2 ]] && return
