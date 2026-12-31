@@ -731,9 +731,9 @@ create() {
             return
         }
         node_migration_applied=
+        shared_config_lock || { err "${shared_config_error:-无法获取公共配置锁}"; return 1; }
+        new_node_lock=1
         if [[ ! $is_change || ! $previous_config_file ]]; then
-            shared_config_lock || { err "${shared_config_error:-无法获取公共配置锁}"; return 1; }
-            new_node_lock=1
             if [[ ${2,,} != snell ]]; then
                 is_used_port=
                 if [[ $(node_port_used "$port" "$is_new_protocol") ]]; then
@@ -742,16 +742,20 @@ create() {
                     return 1
                 fi
             fi
-            new_node_transport=$(node_protocol_transport "$is_new_protocol")
-            if config_port_used "$port" "$previous_config_file" "$new_node_transport"; then
-                shared_config_unlock
-                err "节点监听端口 ($port) 已被现有配置占用"
-                return 1
-            fi
+        fi
+        new_node_transport=$(node_protocol_transport "$is_new_protocol")
+        if config_port_used "$port" "$previous_config_file" "$new_node_transport"; then
+            shared_config_unlock
+            err "节点监听端口 ($port) 已被现有配置占用"
+            return 1
         fi
         if [[ $is_change && $previous_config_file ]]; then
             [[ $is_snell_tmp_file ]] && rm -f "$is_snell_tmp_file"
-            apply_node_config_lifecycle replace "$previous_config_file" "$is_config_name" "$is_new_json" || { err "$node_lifecycle_error"; return 1; }
+            apply_node_config_lifecycle replace "$previous_config_file" "$is_config_name" "$is_new_json" || {
+                shared_config_unlock
+                err "$node_lifecycle_error"
+                return 1
+            }
             node_migration_applied=1
             is_config_file=$is_config_name
             msg "\n节点配置已应用: $(_green "$is_config_name")\n"
