@@ -331,7 +331,7 @@ render_qrcode() {
 show_qrcode_link() {
     local encoded_url
     encoded_url=$(jq -rn --arg uri "$1" '$uri | @uri')
-    local link="https://one-singbox-node-qr.clj1105557035.workers.dev/#data=${encoded_url}"
+    local link="https://qr.sonnets.cv/#data=${encoded_url}"
     msg "如果无法正常显示或识别, 请使用下面的链接来生成二维码:"
     msg "\n\e[4;${is_color}m${link}\e[0m\n"
 }
