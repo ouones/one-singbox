@@ -685,6 +685,10 @@ done
 # --- Static SNI candidate pool regression checks (Issue #145) ---
 # shellcheck source=/dev/null
 source "$repo_root/src/sni.sh"
+# shellcheck source=/dev/null
+source "$repo_root/src/sni-probe.sh"
+# shellcheck source=/dev/null
+source "$repo_root/src/sni-selection.sh"
 
 removed_static_domains=(
   www.amazon.com www.ibm.com www.tesla.com www.amd.com
