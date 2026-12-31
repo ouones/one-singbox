@@ -2873,9 +2873,33 @@ node_menu_empty_state() {
     return 0
 }
 
+node_menu_summary() {
+    local file label index=0
+    local -a files=()
+    shopt -s nullglob
+    for file in "$is_conf_dir"/*.json; do
+        [[ ${file##*/} == relay-* || ${file##*/} =~ dynamic-port-.*-link ]] && continue
+        files+=("$file")
+    done
+    shopt -u nullglob
+    ((${#files[@]} > 0)) || return 0
+    printf '\n当前节点（%s）\n' "${#files[@]}"
+    for file in "${files[@]}"; do
+        index=$((index + 1))
+        ((index > 5)) && break
+        label=$(node_list_label "${file##*/}") || label=
+        printf '%s. %s\n' "$index" "${label:-${file##*/}}"
+    done
+    if ((${#files[@]} > 5)); then
+        printf '共 %s 个，其余在「查看节点」中列出\n' "${#files[@]}"
+    fi
+    return 0
+}
+
 node_menu() {
     local menu_status
     while :; do
+        node_menu_summary
         menu_select parent is_node_action "\n请选择节点操作:\n" "添加节点" "修改节点" "查看节点" "$(_red "删除节点")"
         menu_status=$?
         [[ $menu_status == 2 ]] && return
