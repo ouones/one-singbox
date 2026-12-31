@@ -233,16 +233,6 @@ wait
 "$REAL_JQ" -e '.dns.servers[0].type == "https" and .dns.servers[0].server == "dns.example.test"' \
     "$is_config_json" >/dev/null || fail "DNS URL parsing failed with spaces/quotes: $(cat "$is_config_json")"
 
-# Legacy DNS schema (< 1.12)
-is_core_ver=1.10.0
-printf '%s\n' "$base_cfg" >"$is_config_json"
-tricky_legacy='8.8.8.8",injected:"true'
-main dns set "$tricky_legacy" >/dev/null || fail "main dns set with tricky string failed (legacy schema)"
-wait
-"$REAL_JQ" -e --arg addr "$tricky_legacy" \
-    '.dns.servers[0].address == $addr and (.dns.servers[0] | has("injected") | not)' \
-    "$is_config_json" >/dev/null || fail "DNS JSON broken or injected (legacy schema): $(cat "$is_config_json")"
-
 # 2b. Lock release & temp cleanup on ALL failure branches with is_dont_auto_exit=1
 is_core_ver=1.14.0
 is_dont_auto_exit=1

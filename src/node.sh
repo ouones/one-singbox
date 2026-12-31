@@ -1,10 +1,5 @@
 # Node probing, validation, Reality/Snell helpers, and share/QR rendering.
 
-reality_sni_select() {
-    # Full implementation lives in src/sni.sh; keep this entry point for existing callers.
-    sni_select_auto
-}
-
 get_uuid() {
     tmp_uuid=$(cat /proc/sys/kernel/random/uuid)
 }
@@ -62,14 +57,6 @@ snell_obfs_mode_valid() {
     [[ $1 == none || $1 == http ]]
 }
 
-require_snell_support() {
-    local version=${is_core_ver#v} major minor
-    [[ $version =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]] || err "无法确认当前 sing-box 版本 ($is_core_ver), Snell 需要 sing-box 1.14.0 或更高版本."
-    major=${BASH_REMATCH[1]}
-    minor=${BASH_REMATCH[2]}
-    ((major > 1 || major == 1 && minor >= 14)) || err "当前 sing-box 版本 ($is_core_ver) 不支持 Snell, 请先升级 sing-box core 到 1.14.0 或更高版本."
-}
-
 config_port_used() {
     local wanted=$1 current=${2:-} transport=${3:-both} file nullglob_was_set
     if shopt -q nullglob; then
@@ -119,7 +106,7 @@ snell_config_port_used() {
 
 validate_snell() {
     local current_port
-    require_snell_support
+    require_min_core_version
     [[ $(is_test port "$port") ]] || { err "($port) 不是一个有效的端口. $is_err_tips"; return 1; }
     current_port=$(jq -r '.inbounds[0].listen_port // empty' "$is_conf_dir/${is_config_file:-missing}" 2>/dev/null)
     if [[ $port != "$current_port" ]] && [[ $(is_test port_used "$port") ]]; then

@@ -686,7 +686,7 @@ create() {
         [[ ${2,,} == snell ]] && is_config_name=snell-${port}.json
         [[ $host ]] && is_listen='listen: "127.0.0.1"'
         is_json_file=$is_conf_dir/$is_config_name
-        [[ ${2,,} == *reality* && ! $is_servername ]] && is_servername=$(reality_sni_select)
+        [[ ${2,,} == *reality* && ! $is_servername ]] && is_servername=$(sni_select_auto)
         # get json
         [[ $is_change || ! $json_str ]] && get protocol "$2"
         [[ $net == "reality" ]] && is_add_public_key=",outbounds:[{type:\"direct\"},{tag:\"public_key_$is_public_key\",type:\"direct\"}]"
@@ -1179,7 +1179,7 @@ change() {
                 is_new_servername=$3
                 [[ ! $is_reality ]] && { err "($is_config_file) 不支持更改 serverName."; return 1; }
                 if [[ $is_auto ]]; then
-                    is_new_servername=$(reality_sni_select)
+                    is_new_servername=$(sni_select_auto)
                 elif [[ ! $is_new_servername ]]; then
                     sni_interactive_pick
                     change_sub_status=$?
@@ -1711,15 +1711,6 @@ add() {
         fi
         [[ $protocol_choice_status == 0 ]] || return 1
         is_protocol_from_menu=1
-    fi
-
-    if [[ ${is_new_protocol,,} == 'anytls' ]]; then
-        is_core_major=$(echo "$is_core_ver" | cut -d. -f1)
-        is_core_minor=$(echo "$is_core_ver" | cut -d. -f2)
-        if [[ ${is_core_major:-0} -lt 1 || ${is_core_major:-0} -eq 1 && ${is_core_minor:-0} -lt 12 ]]; then
-            err "当前 sing-box 版本 ($is_core_ver) 不支持 AnyTLS，请先升级 sing-box core 到 1.12.0 或更高版本。"
-            return 1
-        fi
     fi
 
     case ${is_new_protocol,,} in
@@ -2261,13 +2252,7 @@ get() {
             [[ ! $password ]] && password=$uuid
             is_users="users:[{password:\"$password\"}]"
             if [[ $is_anytls_domain ]]; then
-                # sing-box >= 1.14.0 uses certificate_provider; older uses acme
-                is_core_minor=$(echo "$is_core_ver" | cut -d. -f2)
-                if [[ ${is_core_minor:-0} -ge 14 ]]; then
-                    is_anytls_tls="tls:{enabled:true,certificate_provider:{type:\"acme\",domain:[\"$is_anytls_domain\"]}}"
-                else
-                    is_anytls_tls="tls:{enabled:true,acme:{domain:[\"$is_anytls_domain\"]}}"
-                fi
+                is_anytls_tls="tls:{enabled:true,certificate_provider:{type:\"acme\",domain:[\"$is_anytls_domain\"]}}"
             else
                 is_anytls_tls="${is_tls_json/alpn\:\[\"h3\"\],/}"
             fi
@@ -3117,9 +3102,6 @@ main() {
     ip)
         get_ip
         msg "$ip"
-        ;;
-    in | import)
-        load import.sh
         ;;
     log)
         load log.sh

@@ -7,6 +7,7 @@ show_help() {
         [[ $1 ]] && warn "未知选项 '$1'"
         msg "$is_script_name script $is_sh_ver by $author"
         msg "Usage: $is_core [options]... [args]... "
+        msg "最低支持 sing-box 内核: 1.14.0"
         msg
         help_info=(
             "基本:"
@@ -62,7 +63,6 @@ show_help() {
             "   fix-all                                         修复全部配置"
             "   fix-caddyfile                                   修复 Caddyfile"
             "   fix-config.json                                 修复 config.json"
-            "   import                                          导入 xray/v2ray 脚本配置\n"
             "端口转发:"
             "   relay add [local-port] [remote-addr] [remote-port] [note]  添加端口转发 (sing-box 原生 direct, 支持 TCP/UDP)"
             "   relay list                                           端口转发列表"

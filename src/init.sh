@@ -152,6 +152,21 @@ init_core_ver() {
     return 0
 }
 
+core_version_supported() {
+    local version=${is_core_ver#v} major minor
+    [[ $version =~ ^([0-9]+)\.([0-9]+)\.[0-9]+$ ]] || return 1
+    major=${BASH_REMATCH[1]}
+    minor=${BASH_REMATCH[2]}
+    ((major > 1 || (major == 1 && minor >= 14)))
+}
+
+require_min_core_version() {
+    init_core_ver
+    core_version_supported && return 0
+    err "当前 sing-box 版本 ($is_core_ver) 低于最低支持版本 1.14.0，请先升级 sing-box core。"
+    return 1
+}
+
 init_tls_keypair() {
     [[ -f $is_tls_cer && -f $is_tls_key ]] && return 0
     [[ -x $is_core_bin ]] || return 0
@@ -258,12 +273,17 @@ is_init_loaded=1
 init_entry() {
     require_root_for_system_exec || exit 1
 
+    local subcmd=${1:-main}
+    case $subcmd in
+    u | up | update | U | update.sh | reinstall | un | uninstall) ;;
+    *) require_min_core_version || exit 1 ;;
+    esac
+
     # 清理旧版本遗留在安装目录根部的管理脚本副本。
     if [[ -e $is_sh_dir/core.sh ]]; then
         rm -f "$is_sh_dir/core.sh" 2>/dev/null || warn "无法删除历史根管理脚本: $is_sh_dir/core.sh，该文件仍残留在安装目录中，可能因内容过期而干扰问题排查；请手动删除。"
     fi
 
-    local subcmd=${1:-main}
     case $subcmd in
     h | help | --help | \
     bin | pbk | check | completion | format | generate | geoip | geosite | merge | rule-set | run | tools | \
