@@ -862,16 +862,22 @@ restore_node_config_lifecycle() {
     local old_node="$is_conf_dir/$old_cfg" old_meta new_node new_meta stage
     local -a errors=()
     old_meta=$(meta_file "$old_cfg")
-    if ! restore_outbound_apply_file "$tmp_dir/original-old-node" "$old_node" 1; then errors+=("$old_node"); fi
+    if [[ $operation == add ]]; then
+        new_node="$is_conf_dir/$new_cfg"
+        new_meta=$(meta_file "$new_cfg")
+        rm -f "$new_node" "$new_meta" || errors+=("$new_node $new_meta")
+    elif ! restore_outbound_apply_file "$tmp_dir/original-old-node" "$old_node" 1; then
+        errors+=("$old_node")
+    fi
     if [[ $operation == replace && $old_cfg != "$new_cfg" ]]; then
         new_node="$is_conf_dir/$new_cfg"
         new_meta=$(meta_file "$new_cfg")
         if ! restore_outbound_apply_file "$tmp_dir/original-new-node" "$new_node" 0; then errors+=("$new_node"); fi
         rm -f "$new_meta" || errors+=("$new_meta")
     fi
-    if [[ $old_meta_exists == 1 ]]; then
+    if [[ $operation != add && $old_meta_exists == 1 ]]; then
         stage=$(mktemp "$old_meta.restore.XXXXXX") && cp -p "$tmp_dir/original-old-meta" "$stage" && mv -f "$stage" "$old_meta" || { rm -f "${stage:-}"; errors+=("$old_meta"); }
-    else
+    elif [[ $operation != add ]]; then
         rm -f "$old_meta" || errors+=("$old_meta")
     fi
     if ! restore_outbound_apply_file "$tmp_dir/original-config" "$is_config_json" "$old_config_exists"; then errors+=("$is_config_json"); fi
@@ -879,7 +885,7 @@ restore_node_config_lifecycle() {
 }
 
 prepare_node_config_lifecycle() {
-    local operation=$1 old_cfg=$2 new_cfg=${3:-} new_json=${4:-} tmp_dir=$5
+    local operation=$1 old_cfg=$2 new_cfg=${3:-} new_json=${4:-} tmp_dir=$5 metadata_json=${6:-}
     local old_node="$is_conf_dir/$old_cfg" old_meta
     local candidate_nodes candidate_config source_config original_old_node original_old_meta original_config
 
@@ -895,6 +901,25 @@ prepare_node_config_lifecycle() {
             node_lifecycle_error="无法构造候选删除节点集合"
             return 1
         }
+    elif [[ $operation == add ]]; then
+        if [[ -e "$candidate_nodes/$new_cfg" || -e "$candidate_nodes/.quan-meta/$new_cfg.meta.json" ]]; then
+            node_lifecycle_error="目标节点配置或元数据已存在: $new_cfg"
+            return 1
+        fi
+        printf '%s\n' "$new_json" >"$candidate_nodes/$new_cfg" || {
+            node_lifecycle_error="无法写入候选节点配置: $new_cfg"
+            return 1
+        }
+        if [[ $metadata_json ]]; then
+            jq -e 'type == "object"' <<<"$metadata_json" >/dev/null 2>&1 || {
+                node_lifecycle_error="候选节点元数据无效: $new_cfg"
+                return 1
+            }
+            mkdir -p "$candidate_nodes/.quan-meta" && printf '%s\n' "$metadata_json" >"$candidate_nodes/.quan-meta/$new_cfg.meta.json" || {
+                node_lifecycle_error="无法写入候选节点元数据: $new_cfg"
+                return 1
+            }
+        fi
     else
         if [[ $old_cfg != "$new_cfg" ]]; then
             if ! mv -f "$candidate_nodes/$old_cfg" "$candidate_nodes/$new_cfg"; then
@@ -936,15 +961,17 @@ prepare_node_config_lifecycle() {
     original_old_node="$tmp_dir/original-old-node"
     original_old_meta="$tmp_dir/original-old-meta"
     original_config="$tmp_dir/original-config"
-    cp -p "$old_node" "$original_old_node" || {
-        node_lifecycle_error="无法备份节点配置: $old_node"
-        return 1
-    }
-    if [[ -f $old_meta ]]; then
-        cp -p "$old_meta" "$original_old_meta" || {
-            node_lifecycle_error="无法备份节点元数据: $old_meta"
+    if [[ $operation != add ]]; then
+        cp -p "$old_node" "$original_old_node" || {
+            node_lifecycle_error="无法备份节点配置: $old_node"
             return 1
         }
+        if [[ -f $old_meta ]]; then
+            cp -p "$old_meta" "$original_old_meta" || {
+                node_lifecycle_error="无法备份节点元数据: $old_meta"
+                return 1
+            }
+        fi
     fi
     if [[ -f $is_config_json ]]; then
         cp -p "$is_config_json" "$original_config" || {
@@ -964,7 +991,24 @@ apply_node_config_lifecycle_files() {
     new_meta=$(meta_file "$new_cfg")
     [[ -f "$tmp_dir/original-config" ]] && old_config_exists=1
 
-    if [[ $operation == replace ]]; then
+    if [[ $operation == add ]]; then
+        stage=$(mktemp "$new_node.lifecycle.XXXXXX") || node_lifecycle_error="无法准备节点配置保存: $new_node"
+        if [[ ! $node_lifecycle_error ]] && { ! cp -p "$candidate_nodes/$new_cfg" "$stage" || ! mv -f "$stage" "$new_node"; }; then
+            rm -f "$stage"
+            node_lifecycle_error="保存节点配置失败: $new_node"
+        fi
+        if [[ ! $node_lifecycle_error && -f "$candidate_nodes/.quan-meta/$new_cfg.meta.json" ]]; then
+            if ! mkdir -p "$(dirname "$new_meta")"; then
+                node_lifecycle_error="无法创建节点元数据目录: $(dirname "$new_meta")"
+            else
+                stage=$(mktemp "$new_meta.lifecycle.XXXXXX") || node_lifecycle_error="无法准备节点元数据保存: $new_meta"
+            fi
+            if [[ ! $node_lifecycle_error ]] && { ! cp -p "$candidate_nodes/.quan-meta/$new_cfg.meta.json" "$stage" || ! mv -f "$stage" "$new_meta"; }; then
+                rm -f "$stage"
+                node_lifecycle_error="保存节点元数据失败: $new_meta"
+            fi
+        fi
+    elif [[ $operation == replace ]]; then
         stage=$(mktemp "$new_node.lifecycle.XXXXXX") || node_lifecycle_error="无法准备节点配置保存: $new_node"
         if [[ ! $node_lifecycle_error ]] && { ! cp -p "$candidate_nodes/$new_cfg" "$stage" || ! mv -f "$stage" "$new_node"; }; then
             rm -f "$stage"
@@ -983,7 +1027,7 @@ apply_node_config_lifecycle_files() {
             node_lifecycle_error="删除节点元数据失败: $old_meta"
         fi
     fi
-    if [[ ! $node_lifecycle_error && ( $old_config_exists == 1 || $operation == replace ) ]]; then
+    if [[ ! $node_lifecycle_error && ( $old_config_exists == 1 || $operation == replace || $operation == add ) ]]; then
         stage=$(mktemp "$is_config_json.lifecycle.XXXXXX") || node_lifecycle_error="无法准备公共配置保存: $is_config_json"
         if [[ ! $node_lifecycle_error ]] && { ! cp -p "$candidate_config" "$stage" || ! mv -f "$stage" "$is_config_json"; }; then
             rm -f "$stage"
@@ -995,20 +1039,35 @@ apply_node_config_lifecycle_files() {
 }
 
 apply_node_config_lifecycle_unlocked() {
-    local operation=$1 old_cfg=$2 new_cfg=${3:-} new_json=${4:-}
-    local old_node="$is_conf_dir/$old_cfg" tmp_dir tmp_parent old_meta_exists=0 old_config_exists=0
+    local operation=$1 old_cfg=$2 new_cfg=${3:-} new_json=${4:-} metadata_json=${5:-}
+    local old_node="$is_conf_dir/$old_cfg" tmp_dir tmp_parent old_meta_exists=0 old_config_exists=0 restart_status=0
     node_lifecycle_error=
     node_lifecycle_restore_errors=
     node_lifecycle_restart_needed=0
-    [[ $operation == delete || $operation == replace ]] || {
+    [[ $operation == add || $operation == delete || $operation == replace ]] || {
         node_lifecycle_error="不支持的节点操作: $operation"
         return 1
     }
-    [[ -f $old_node ]] || {
+    [[ $operation == add && $new_cfg && $new_json ]] || [[ $operation != add && -f $old_node ]] || {
         node_lifecycle_error="本机节点配置不存在: $old_node"
         return 1
     }
-    if [[ $operation == replace ]]; then
+    if [[ $operation == add ]]; then
+        [[ $metadata_json ]] || {
+            node_lifecycle_error="新增节点缺少候选元数据: $new_cfg"
+            return 1
+        }
+        jq -e 'type == "object"' <<<"$metadata_json" >/dev/null 2>&1 || {
+            node_lifecycle_error="候选节点元数据无效: $new_cfg"
+            return 1
+        }
+        local new_node="$is_conf_dir/$new_cfg" new_meta
+        new_meta=$(meta_file "$new_cfg")
+        [[ ! -e $new_node && ! -e $new_meta ]] || {
+            node_lifecycle_error="目标节点配置或元数据已存在: $new_cfg"
+            return 1
+        }
+    elif [[ $operation == replace ]]; then
         local new_node="$is_conf_dir/$new_cfg" new_meta
         new_meta=$(meta_file "$new_cfg")
         [[ $new_cfg && $new_json ]] && jq -e 'type == "object" and (.inbounds | type == "array")' <<<"$new_json" >/dev/null 2>&1 || {
@@ -1025,7 +1084,7 @@ apply_node_config_lifecycle_unlocked() {
         node_lifecycle_error="无法创建节点变更临时目录: $tmp_parent"
         return 1
     }
-    if ! prepare_node_config_lifecycle "$operation" "$old_cfg" "$new_cfg" "$new_json" "$tmp_dir"; then
+    if ! prepare_node_config_lifecycle "$operation" "$old_cfg" "$new_cfg" "$new_json" "$tmp_dir" "$metadata_json"; then
         rm -rf "$tmp_dir"
         return 1
     fi
@@ -1037,18 +1096,26 @@ apply_node_config_lifecycle_unlocked() {
         rm -rf "$tmp_dir"
         return 1
     fi
-    if [[ $node_lifecycle_restart_needed == 1 ]] && ! manage_restart_confirmed; then
+    if [[ $node_lifecycle_restart_needed == 1 ]]; then
+        if [[ $operation == add ]]; then
+            manage_restart_checked "" "节点配置已保存"
+        else
+            manage_restart_confirmed
+        fi
+        restart_status=$?
+    fi
+    if [[ $restart_status != 0 ]]; then
         restore_node_config_lifecycle "$tmp_dir" "$operation" "$old_cfg" "$new_cfg" "$old_meta_exists" "$old_config_exists"
         if manage_restart_confirmed; then
             if [[ $node_lifecycle_restore_errors ]]; then
-                node_lifecycle_error="节点变更重启失败，文件恢复失败: $node_lifecycle_restore_errors；原配置恢复重启已完成"
+                node_lifecycle_error="节点变更重启失败（服务重启失败），文件恢复失败: $node_lifecycle_restore_errors；原配置恢复重启已完成"
             else
-                node_lifecycle_error="节点变更重启失败，已恢复原配置并恢复服务"
+                node_lifecycle_error="节点变更重启失败（服务重启失败），已恢复原配置并恢复服务"
             fi
         elif [[ $node_lifecycle_restore_errors ]]; then
             node_lifecycle_error="节点变更重启失败，文件恢复和恢复重启均失败: $node_lifecycle_restore_errors"
         else
-            node_lifecycle_error="节点变更重启失败，原配置已恢复但服务恢复失败"
+            node_lifecycle_error="节点变更重启失败（服务重启失败），原配置已恢复但服务恢复失败"
         fi
         rm -rf "$tmp_dir"
         return 1

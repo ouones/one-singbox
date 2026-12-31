@@ -158,6 +158,46 @@ restart_count() {
 case $TEST_SCENARIO in
 happy)
     ;;
+unified-parser)
+    local_result_json=
+    parse_share_link "$ss_uri" local_result_json || fail "unified SS share-link parser should accept a valid link"
+    jq -e '
+        .ok == true
+        and .type == "shadowsocks"
+        and .name == "Upstream"
+        and .config.type == "shadowsocks"
+        and .config.server == "127.0.0.1"
+        and .config.server_port == 8388
+        and .error == null
+    ' <<<"$local_result_json" >/dev/null || fail "unified SS result should expose type, name, config, and no error: $local_result_json"
+
+    vless_uuid=550e8400-e29b-41d4-a716-446655440000
+    parse_share_link "vless://${vless_uuid}@vless.example.com:443?security=none#VLESS-Upstream" local_result_json || fail "unified VLESS share-link parser should accept a valid link"
+    jq -e '
+        .ok == true
+        and .type == "vless"
+        and .name == "VLESS-Upstream"
+        and .config.type == "vless"
+        and .config.uuid == "550e8400-e29b-41d4-a716-446655440000"
+        and .error == null
+    ' <<<"$local_result_json" >/dev/null || fail "unified VLESS result should expose type, name, config, and no error: $local_result_json"
+
+    if parse_share_link 'ss://aes-128-gcm:secret@127.0.0.1:8388?remark=one&remark=two' local_result_json; then
+        fail "unified parser should reject duplicate parameters"
+    fi
+    jq -e '.ok == false and (.error | contains("重复")) and (.config == null)' <<<"$local_result_json" >/dev/null || fail "unified parser should return a user-visible duplicate-parameter error: $local_result_json"
+
+    if parse_share_link 'ss://aes-128-gcm:bad%GGsecret@127.0.0.1:8388' local_result_json; then
+        fail "unified parser should reject invalid percent encoding"
+    fi
+    jq -e '.ok == false and (.error | contains("百分号")) and (.config == null)' <<<"$local_result_json" >/dev/null || fail "unified parser should return a user-visible percent-encoding error: $local_result_json"
+
+    if parse_share_link "vless://${vless_uuid}@vless.example.com:443?security=none&unknown=1" local_result_json; then
+        fail "unified parser should reject unsupported VLESS parameters"
+    fi
+    jq -e '.ok == false and (.error | contains("不支持")) and (.config == null)' <<<"$local_result_json" >/dev/null || fail "unified parser should return a user-visible unsupported-parameter error: $local_result_json"
+    exit 0
+    ;;
 parser-ss2022)
     key_one=$(printf '%s' '1234567890123456' | base64 | tr -d '\n')
     key_two=$(printf '%s' 'abcdefghijklmnop' | base64 | tr -d '\n')
