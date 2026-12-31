@@ -163,6 +163,8 @@ VLESS 支持的传输及主要约束如下：
 
 **端口转发无内置认证。** 创建前请通过系统防火墙、云安全组或网络 ACL 限制访问来源。
 
+端口转发由 sing-box 用户态 `direct` 入站直接监听，不依赖 nftables/iptables 或 `NET_ADMIN` 权限，因此在无特权容器中无需切换转发引擎。请确保容器允许监听对应端口，并通过防火墙或网络 ACL 限制来源；监听 1024 以下低端口时仍需相应的端口绑定权限。
+
 ```bash
 # 按提示填写本地端口、远端地址、远端端口及可选备注
 sb relay add
@@ -194,7 +196,9 @@ sb update sh
 sb update core
 ```
 
-首页每次显示时会通过 systemd 或 OpenRC 查询服务状态，以绿色“运行中”或红色停止 / 启动失败状态展示；查询失败时显示红色“状态读取失败”。`sb status` 可单独查询。状态只反映服务管理器结果，不代表外网连通性。
+首页每次显示时会通过 systemd 或 OpenRC 查询服务状态，以绿色“运行中”或红色停止 / 启动失败状态展示；查询失败时显示红色“状态读取失败”。首页顶部同时汇总系统发行版、init 模式、sing-box 内核版本与状态、节点数量及日志占用。`sb status` 可单独查询。状态只反映服务管理器结果，不代表外网连通性。
+
+one-singbox 依赖 systemd 或 OpenRC 托管 sing-box 服务，不提供无 init 的 direct 后台运行模式；未检测到服务管理器时会在安装与运行时明确提示。安装时会按物理内存与容器 cgroup 上限为 sing-box 服务写入 `GOMEMLIMIT` 内存软限制（约为可用内存的 5/16，下限 32 MiB），这是 Go 运行时的软限制，仍需为系统和内核留出内存余量；更新脚本后首次重启 sing-box 时生效。
 
 `sb update sh` 更新管理脚本，`sb update core` 更新内核。安装 Caddy 后可使用 `sb update caddy` 更新 Caddy。版本信息可通过 `sb version` 查看；如需调用内核，使用 `sb bin`，例如 `sb bin version`。
 
