@@ -1097,11 +1097,7 @@ apply_node_config_lifecycle_unlocked() {
         return 1
     fi
     if [[ $node_lifecycle_restart_needed == 1 ]]; then
-        if [[ $operation == add ]]; then
-            manage_restart_checked "" "节点配置已保存"
-        else
-            manage_restart_confirmed
-        fi
+        manage_restart_confirmed
         restart_status=$?
     fi
     if [[ $restart_status != 0 ]]; then
