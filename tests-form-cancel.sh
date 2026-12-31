@@ -179,7 +179,12 @@ port=23456
 host=203.0.113.10
 uuid=123e4567-e89b-12d3-a456-426614174000
 node_port_used() { return 1; }
-create() { is_config_name=zero-node.json; }
+# ticket 04's create workflow now owns metadata persistence; model that
+# boundary so the test can still observe the literal node name.
+create() {
+    is_config_name=zero-node.json
+    meta_set "$is_config_name" node_name "$is_custom_node_name"
+}
 info() { :; }
 meta_set() { printf '%s|%s|%s\n' "$1" "$2" "$3"; }
 fail() { echo "FAIL($CORE_FILE): $*"; exit 1; }
