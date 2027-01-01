@@ -93,6 +93,77 @@ if [[ ${is_core_defer_modules:-0} != 1 ]]; then
     core_load_modules
 fi
 
+create_caddy_config() {
+    shared_config_lock || { err "${shared_config_error:-无法获取公共配置锁}"; return 1; }
+    load caddy.sh
+    if [[ $is_install_caddy ]]; then
+        caddy_config new
+        [[ -f $is_caddyfile ]] || { shared_config_unlock; err "无法创建 Caddy 主配置文件."; return 1; }
+    fi
+    if [[ ! $(grep "$is_caddy_conf" "$is_caddyfile" 2>/dev/null) ]]; then
+        msg "import $is_caddy_conf/*.conf" >>"$is_caddyfile" || {
+            shared_config_unlock
+            err "无法更新 Caddy 主配置文件."
+            return 1
+        }
+    fi
+    if [[ ! -d $is_caddy_conf ]] && ! mkdir -p "$is_caddy_conf"; then
+        shared_config_unlock
+        err "无法创建 Caddy 配置目录."
+        return 1
+    fi
+    caddy_config "$1"
+    [[ -s $is_caddy_conf/${host}.conf ]] || { shared_config_unlock; err "无法创建 Caddy 站点配置文件."; return 1; }
+    shared_config_unlock
+    manage_restart_checked caddy "Caddy 配置已更新" || return 1
+}
+
+rebuild_runtime_config() {
+    local candidate_config
+    shared_config_lock || { err "${shared_config_error:-无法获取公共配置锁}"; return 1; }
+    is_log='log:{output:"/var/log/'$is_core'/access.log",level:"info","timestamp":true}'
+    is_dns='dns:{}'
+    is_ntp='ntp:{"enabled":true,"server":"time.apple.com"},'
+    if [[ -f $is_config_json ]]; then
+        [[ $(jq .ntp.enabled "$is_config_json") != "true" ]] && is_ntp=
+    else
+        [[ ! $is_ntp_on ]] && is_ntp=
+    fi
+    is_outbounds='outbounds:[{tag:"direct",type:"direct"}]'
+    is_server_config_json=$(jq "{$is_log,$is_dns,$is_ntp$is_outbounds}" <<<{})
+    candidate_config=$(mktemp "$is_config_json.rebuild.XXXXXX") || { shared_config_unlock; err "无法创建候选公共配置"; return 1; }
+    printf '%s\n' "$is_server_config_json" >"$candidate_config" || { rm -f "$candidate_config"; shared_config_unlock; err "无法写入候选公共配置"; return 1; }
+    if ! sync_runtime_node_outbound_modes "$candidate_config" "$is_config_json" "$is_conf_dir" 1; then
+        rm -f "$candidate_config"
+        shared_config_unlock
+        err "节点代理路由同步失败: ${runtime_sync_error:-未知错误}"
+        return 1
+    fi
+    rm -f "$candidate_config"
+    shared_config_unlock
+    manage_restart_checked "" "公共配置已更新" || return 1
+}
+
+install_caddy() {
+    _green "\n安装 Caddy 实现自动配置 TLS.\n"
+    load download.sh
+    download caddy
+    load systemd.sh
+    install_service caddy &>/dev/null
+    is_caddy=1
+    _green "安装 Caddy 成功.\n"
+}
+
+reinstall_script() {
+    is_install_sh=$(cat "$is_sh_dir/install.sh")
+    uninstall || return $?
+    bash <<<"$is_install_sh" || return 1
+    if [[ ${is_interactive_operation:-0} == 1 ]]; then
+        msg "正在重新加载新版本面板...\n"
+        return "$is_reload_exit_code"
+    fi
+}
+
 protocol_list=(
     VLESS-REALITY
     VLESS-HTTP2-REALITY
@@ -1167,7 +1238,7 @@ main() {
         ;;
     fix-config.json)
         block_cn_clean_all_legacy_inbounds "$is_conf_dir"
-        create config.json
+        rebuild_runtime_config
         ;;
     __post-update)
         migrate_runtime_config || { err "更新后配置迁移失败: ${runtime_sync_error:-未知错误}"; return 1; }
@@ -1226,7 +1297,7 @@ main() {
         service_action_result "$1" "$2"
         ;;
     reinstall)
-        get "$1"
+        reinstall_script
         ;;
     get-port)
         get_port

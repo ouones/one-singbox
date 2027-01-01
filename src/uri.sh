@@ -1100,6 +1100,9 @@ parse_share_link() {
 
     proxy_share_link_result_json=
     outbound_proxy_parse_error=
+    outbound_proxy_json=
+    outbound_proxy_config_json=
+    outbound_proxy_name=
     trimmed_uri=${uri#"${uri%%[![:space:]]*}"}
     trimmed_uri=${trimmed_uri%"${trimmed_uri##*[![:space:]]}"}
 
