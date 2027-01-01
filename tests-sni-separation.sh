@@ -8,7 +8,7 @@ trap cleanup EXIT
 
 fake_bin="$workdir/bin"
 mkdir -p "$fake_bin"
-for command in apt-get systemctl caddy rc-service openssl wget; do
+for command in apt-get systemctl rc-service openssl wget; do
     cat >"$fake_bin/$command" <<'EOF'
 #!/usr/bin/env bash
 exit 0

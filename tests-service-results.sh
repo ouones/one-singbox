@@ -38,10 +38,6 @@ FAKE_APT
     if [[ $mode == systemd ]]; then
         cat >"$bin_dir/systemctl" <<'FAKE_SYSTEMCTL'
 #!/usr/bin/env bash
-if [[ $1 == show && $* == *caddy.service* ]]; then
-    printf 'not-found\n'
-    exit 0
-fi
 if [[ $1 == is-active && $2 == --quiet ]]; then
     exit 0
 fi
@@ -143,15 +139,16 @@ run_systemd_cases() {
         || fail "sing-box.sh service menu start failed: $menu_output"
     [[ $menu_output == *'启动服务成功'* && $menu_output == *'运行中'* ]] || fail "sing-box.sh service menu missing start result: $menu_output"
 
-    # 5. The existing optional Caddy target is checked through the CLI entry point.
+    # 5. The removed Caddy service target is rejected as an unknown command.
     printf 'active\n' >"$state_file"
     printf 'active\n' >"$final_file"
     : >"$calls"
-    cli_output=$(SERVICE_CALLS_FILE="$calls" SERVICE_STATE_FILE="$state_file" SERVICE_FINAL_FILE="$final_file" \
-        SERVICE_ACTION_STATUS=0 PATH="$case_dir/bin" bash "$entry" r caddy 2>&1) \
-        || fail "CLI preserves the restart caddy command: $cli_output"
-    [[ $(cat "$calls") == $'restart caddy\nis-active caddy' ]] || fail "CLI verifies Caddy restart: $(cat "$calls")"
-    [[ $cli_output == *'重启服务成功'* && $cli_output == *'Caddy'* ]] || fail "CLI reports confirmed Caddy restart: $cli_output"
+    if cli_output=$(SERVICE_CALLS_FILE="$calls" SERVICE_STATE_FILE="$state_file" SERVICE_FINAL_FILE="$final_file" \
+        SERVICE_ACTION_STATUS=0 PATH="$case_dir/bin" bash "$entry" r caddy 2>&1); then
+        fail "CLI must reject the removed restart caddy command: $cli_output"
+    fi
+    [[ $cli_output == *'无法识别'* ]] || fail "CLI should report restart caddy as unknown: $cli_output"
+    [[ ! -s $calls ]] || fail "CLI must not call the service manager for the removed caddy target: $(cat "$calls")"
 }
 
 run_openrc_cases() {

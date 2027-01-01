@@ -116,7 +116,7 @@ rebuild_runtime_config() {
     fi
     rm -f "$candidate_config"
     shared_config_unlock
-    manage_restart_checked "" "公共配置已更新" || return 1
+    manage_restart_checked "公共配置已更新" || return 1
 }
 
 reinstall_script() {
@@ -582,10 +582,7 @@ manage() {
         is_do=$1
         ;;
     esac
-    case $2 in
-    caddy) is_do_name=caddy ;;
-    *) is_do_name=$is_core ;;
-    esac
+    is_do_name=$is_core
     if [[ $is_systemd ]]; then
         systemctl "$is_do" "$is_do_name" 2>/dev/null
     elif [[ $is_openrc ]]; then
@@ -606,14 +603,10 @@ manage() {
 # Lightweight restart wrapper with context-aware error diagnostics and log hints.
 # Transactional node lifecycle operations use manage_restart_confirmed (src/route.sh) instead.
 manage_restart_checked() {
-    local service_arg=${1:-} context=${2:-}
+    local context=${1:-}
     local service_name=${is_core_name:-sing-box} unit_name=${is_core:-sing-box}
     local log_hint='请查看服务日志'
-    if [[ $service_arg == caddy ]]; then
-        service_name=Caddy
-        unit_name=caddy
-    fi
-    if manage restart ${service_arg:+"$service_arg"}; then
+    if manage restart; then
         return 0
     fi
     if [[ $is_systemd ]]; then
@@ -632,7 +625,7 @@ manage_restart_checked() {
 }
 
 service_action_result() {
-    local action=$1 service=${2:-$is_core} service_arg=${2:-} action_label expected_state action_status service_state service_status_text service_label service_status_color
+    local action=$1 service=$is_core action_label expected_state action_status service_state service_status_text service_label service_status_color
     case $action in
         start) action_label=启动; expected_state=running ;;
         stop) action_label=停止; expected_state=stopped ;;
@@ -640,7 +633,7 @@ service_action_result() {
         *) return 2 ;;
     esac
 
-    if manage "$action" "$service_arg"; then
+    if manage "$action"; then
         action_status=0
     else
         action_status=$?
@@ -655,7 +648,6 @@ service_action_result() {
     fi
     service_label=$service
     [[ $service == "$is_core" ]] && service_label=$is_core_name
-    [[ $service == caddy ]] && service_label=Caddy
     case $service_state in
         running) service_status_text='运行中'; service_status_color=$(_green "$service_status_text") ;;
         stopped) service_status_text='已停止'; service_status_color=$(_red "$service_status_text") ;;
@@ -692,7 +684,7 @@ service_action_result() {
 # Internal exit code: a successful interactive script update must reload the new panel.
 is_reload_exit_code=75
 
-# update core, sh, caddy
+# update core, sh
 update() {
     case $1 in
     1 | core | "$is_core")
@@ -708,15 +700,8 @@ update() {
         is_run_ver=$is_sh_ver
         is_update_repo=$is_sh_repo
         ;;
-    3 | caddy)
-        [[ ! $is_caddy ]] && { err "不支持更新 Caddy."; return 1; }
-        is_update_name=caddy
-        is_show_name="Caddy"
-        is_run_ver=$is_caddy_ver
-        is_update_repo=$is_caddy_repo
-        ;;
     *)
-        err "无法识别 ($1), 请使用: $is_core update [core | sh | caddy] [ver]"
+        err "无法识别 ($1), 请使用: $is_core update [core | sh] [ver]"
         return 1
         ;;
     esac
@@ -761,11 +746,9 @@ update() {
         fi
         ;;
     esac
-    if [[ $is_update_name == core || $is_update_name == caddy ]]; then
-        if [[ $is_update_name == core ]]; then
-            load systemd.sh
-            core_service_memory_limit_sync
-        fi
+    if [[ $is_update_name == core ]]; then
+        load systemd.sh
+        core_service_memory_limit_sync
         if ! manage restart "$is_update_name"; then
             err "$is_show_name 更新后服务重启失败，请检查服务状态."
             return 1
@@ -915,7 +898,6 @@ service_menu() {
         1)
             core_status_read
             msg "\nsing-box 内核：$is_core_status (版本 $is_core_ver)"
-            [[ $is_caddy ]] && msg "Caddy：$is_caddy_status (版本 $is_caddy_ver)"
             msg "服务状态仅反映服务管理器结果，不代表外网连通性。"
             menu_pause
             ;;
@@ -950,9 +932,7 @@ update_menu() {
     local choice_status
     while :; do
         msg "\n当前版本：sing-box ${is_core_ver:-未知} · 脚本 ${is_sh_ver:-未知}"
-        [[ $is_caddy ]] && msg "Caddy：${is_caddy_ver:-未知}"
         is_tmp_list=("更新 sing-box 内核" "更新 one-singbox 脚本")
-        [[ $is_caddy ]] && is_tmp_list+=("更新 Caddy")
         menu_select parent is_do_update "\n请选择要更新的组件:\n" "${is_tmp_list[@]}"
         choice_status=$?
         [[ $choice_status == 2 ]] && return
@@ -963,9 +943,6 @@ update_menu() {
             ;;
         2)
             menu_action menu_system_impact "one-singbox 脚本" "下载并替换 one-singbox 脚本，不改 sing-box 配置" "否" update 2
-            ;;
-        3)
-            menu_action menu_system_impact "Caddy" "下载并替换 Caddy 程序并重启 Caddy，不改 sing-box 配置" "否" update caddy
             ;;
         esac
     done
@@ -1167,7 +1144,7 @@ main() {
         if [[ $fix_all_locked ]]; then
             shared_config_unlock
         fi
-        manage_restart_checked "" "配置操作已保存" || return 1
+        manage_restart_checked "配置操作已保存" || return 1
         return 0
         ;;
     dns)
@@ -1185,33 +1162,6 @@ main() {
         ;;
     __post-update)
         migrate_runtime_config || { err "更新后配置迁移失败: ${runtime_sync_error:-未知错误}"; return 1; }
-        ;;
-    fix-caddyfile)
-        if [[ $is_caddy ]]; then
-            load caddy.sh
-            shared_config_lock || { err "${shared_config_error:-无法获取公共配置锁}"; return 1; }
-            if ! caddy_tx_begin; then
-                shared_config_unlock
-                err "无法备份 Caddy 配置."
-                return 1
-            fi
-            if ! caddy_config new || ! caddy_sync_all_sites; then
-                caddy_tx_restore
-                caddy_tx_cleanup
-                shared_config_unlock
-                err "Caddyfile 更新失败，已恢复原配置."
-                return 1
-            fi
-            caddy_apply_restart "Caddyfile 已更新" || {
-                shared_config_unlock
-                return 1
-            }
-            shared_config_unlock
-            _green "\nfix 完成.\n"
-        else
-            err "无法执行此操作"
-            return 1
-        fi
         ;;
     i | info)
         info "$2"
@@ -1247,13 +1197,10 @@ main() {
         [[ ${is_core_ver:-} ]] || init_core_ver
         core_status_read
         msg "\n$is_core_name $is_core_ver: $is_core_status\n"
-        if [[ $is_caddy ]]; then
-            msg "Caddy $is_caddy_ver: $is_caddy_status\n"
-        fi
         ;;
     start | stop | r | restart)
-        [[ $2 && $2 != 'caddy' ]] && { err "无法识别 ($2), 请使用: $is_core $1 [caddy]"; return 1; }
-        service_action_result "$1" "$2"
+        [[ $2 ]] && { err "无法识别 ($1 $2), 获取帮助请使用: $is_core help"; return 1; }
+        service_action_result "$1"
         ;;
     reinstall)
         reinstall_script
@@ -1267,8 +1214,7 @@ main() {
         ;;
     v | ver | version)
         [[ ${is_core_ver:-} ]] || init_core_ver
-        [[ $is_caddy_ver ]] && is_caddy_ver="/ $(_blue Caddy "$is_caddy_ver")"
-        msg "\n$(_green "$is_core_name" "$is_core_ver") / $(_cyan "$is_script_name" script "$is_sh_ver") $is_caddy_ver\n"
+        msg "\n$(_green "$is_core_name" "$is_core_ver") / $(_cyan "$is_script_name" script "$is_sh_ver")\n"
         ;;
     h | help | --help)
         load help.sh

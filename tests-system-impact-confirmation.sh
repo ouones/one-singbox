@@ -33,14 +33,6 @@ exit 0
 FAKE_APT
     cat >"$case_dir/bin/systemctl" <<'FAKE_SYS'
 #!/usr/bin/env bash
-if [[ $1 == show && $* == *caddy.service* ]]; then
-    if [[ ${TEST_WITH_CADDY:-0} == 1 ]]; then
-        printf 'loaded\n'
-    else
-        printf 'not-found\n'
-    fi
-    exit 0
-fi
 printf '%s\n' "$*" >>"${SERVICE_LOG:?}"
 if [[ $1 == is-active ]]; then
     [[ $2 == --quiet ]] && exit 0
@@ -204,9 +196,9 @@ run_update_confirmation_case() {
     export TEST_STATE_FILE="$case_dir/service.state"
     printf 'active\n' >"$TEST_STATE_FILE"
 
-    run_update_menu_with_caddy() {
-        local with_caddy=$1 input=$2
-        CASE_DIR="$case_dir" WITH_CADDY="$with_caddy" PATH="$case_dir/bin:$PATH" bash -c '
+    run_update_menu() {
+        local input=$1
+        CASE_DIR="$case_dir" PATH="$case_dir/bin:$PATH" bash -c '
             set -o pipefail
             is_core_dir="$CASE_DIR/root/etc/sing-box"
             is_conf_dir="$CASE_DIR/root/etc/sing-box/conf"
@@ -216,17 +208,16 @@ run_update_confirmation_case() {
             is_core_bin="$CASE_DIR/root/etc/sing-box/bin/sing-box"
             is_core_ver=1.16.0
             source "$CASE_DIR/root/etc/sing-box/sh/src/core.sh"
-            is_caddy=$WITH_CADDY
             update() { printf "%s\n" "$*" >>"$CASE_DIR/update-effects"; }
             update_menu
         ' <<<"$input" 2>&1
     }
 
-    for spec in '1|1|sing-box 内核|下载并替换 sing-box 内核程序，保留现有配置|是' '2|2|one-singbox 脚本|下载并替换 one-singbox 脚本，不改 sing-box 配置|否' '3|caddy|Caddy|下载并替换 Caddy 程序并重启 Caddy，不改 sing-box 配置|否'; do
+    for spec in '1|1|sing-box 内核|下载并替换 sing-box 内核程序，保留现有配置|是' '2|2|one-singbox 脚本|下载并替换 one-singbox 脚本，不改 sing-box 配置|否'; do
         IFS='|' read -r choice expected_call object impact restart <<<"$spec"
         for answer in y n; do
             rm -f "$case_dir/update-effects"
-            output=$(run_update_menu_with_caddy 1 $''"$choice"$'\n'"$answer"$'\n0\n')
+            output=$(run_update_menu $''"$choice"$'\n'"$answer"$'\n0\n')
             [[ $output == *"操作对象：$object"* ]] || fail "update $choice/$answer did not identify target: $output"
             [[ $output == *"主要影响：$impact"* ]] || fail "update $choice/$answer did not explain impact: $output"
             [[ $output == *"是否重启核心：$restart"* ]] || fail "update $choice/$answer did not state restart impact: $output"
@@ -240,10 +231,10 @@ run_update_confirmation_case() {
     done
 
     rm -f "$case_dir/update-effects"
-    output=$(run_update_menu_with_caddy '' $'3\n0\n')
-    [[ $output != *'更新 Caddy'* ]] || fail "uninstalled Caddy must not appear in update menu: $output"
-    [[ $output == *'输入无效'* ]] || fail 'uninstalled Caddy choice must be rejected: $output'
-    [[ ! -e $case_dir/update-effects ]] || fail 'uninstalled Caddy choice ran update'
+    output=$(run_update_menu $'3\n0\n')
+    [[ $output != *'Caddy'* ]] || fail "removed Caddy must not appear in update menu: $output"
+    [[ $output == *'输入无效'* ]] || fail 'removed Caddy choice must be rejected: $output'
+    [[ ! -e $case_dir/update-effects ]] || fail 'removed Caddy choice ran update'
 }
 
 run_service_confirmation_case() {

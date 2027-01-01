@@ -324,7 +324,7 @@ create() {
         [[ $new_node_lock ]] && shared_config_unlock
         # restart core
         if [[ ! $node_migration_applied ]]; then
-            manage_restart_checked "" "节点配置已保存" || return 1
+            manage_restart_checked "节点配置已保存" || return 1
         fi
         return 0
         ;;

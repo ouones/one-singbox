@@ -27,10 +27,6 @@ exit 0
 FAKE_APT
     cat >"$case_dir/bin/systemctl" <<'FAKE_SYS'
 #!/usr/bin/env bash
-if [[ $1 == show && $* == *caddy.service* ]]; then
-    printf 'not-found\n'
-    exit 0
-fi
 if [[ -n ${SERVICE_LOG:-} ]]; then
     printf '%s\n' "$*" >>"$SERVICE_LOG"
 fi
@@ -218,6 +214,9 @@ JSON
     esac
 
     [[ $status == 0 ]] || fail "$page info page did not exit cleanly: status=$status output=$output"
+    if [[ $page == help || $page == about ]]; then
+        [[ $output != *'Caddy'* ]] || fail "$page info page must not mention Caddy: $output"
+    fi
     [[ $(grep -o -- "$first_prompt" <<<"$output" | wc -l) == "$parent_count" ]] || fail "$page Enter did not return to parent menu: $output"
     information_line=$(awk -v text="$information" 'index($0, text) { print NR; exit }' <<<"$output")
     pause_line=$(awk 'index($0, "按回车返回菜单。") { print NR; exit }' <<<"$output")
