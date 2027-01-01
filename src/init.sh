@@ -109,6 +109,7 @@ is_systemd=$(type -P systemctl)
 is_openrc=$(type -P rc-service)
 is_http_port=80
 is_https_port=443
+is_node_https_port=
 is_tls_cer=$is_core_dir/bin/tls.cer
 is_tls_key=$is_core_dir/bin/tls.key
 is_os_release=/etc/os-release
