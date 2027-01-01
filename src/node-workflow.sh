@@ -1705,6 +1705,9 @@ get() {
         [[ $(grep ":" <<<"$ip") ]] && is_dns_type="aaaa"
         is_host_dns=$(_wget -qO- --header="accept: application/dns-json" "https://one.one.one.one/dns-query?name=$host&type=$is_dns_type")
         ;;
+    reinstall)
+        reinstall_script
+        ;;
     esac
 }
 
