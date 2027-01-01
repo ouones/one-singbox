@@ -89,10 +89,13 @@ render_runtime_node_outbound_modes() {
     cp "$1" "$2"
 }
 
+printf '{"inbounds":[{"tag":"legacy.json","type":"shadowsocks","listen_port":12344}]}\n' >"$is_conf_dir/legacy.json"
+printf '{"node_name":"旧节点"}\n' >"$is_conf_dir/.quan-meta/legacy.json.meta.json"
 node_json='{"inbounds":[{"tag":"node.json","type":"shadowsocks","listen_port":12345}]}'
 apply_node_config_lifecycle add node.json node.json "$node_json" '{"outbound_mode":"V4优先","node_name":"新节点"}' || exit 20
 [[ -f "$is_conf_dir/node.json" ]] || exit 21
 jq -e '.node_name == "新节点"' "$is_conf_dir/.quan-meta/node.json.meta.json" >/dev/null || exit 22
+jq -e '.outbound_mode == "V4优先" and .node_name == "旧节点"' "$is_conf_dir/.quan-meta/legacy.json.meta.json" >/dev/null || exit 221
 
 updated_json='{"inbounds":[{"tag":"node.json","type":"shadowsocks","listen_port":23456}]}'
 apply_node_config_lifecycle replace node.json node.json "$updated_json" '{"outbound_mode":"V4优先","node_name":"修改后"}' || exit 23

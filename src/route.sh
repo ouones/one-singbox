@@ -1140,6 +1140,9 @@ apply_node_config_lifecycle_unlocked() {
         rm -rf "$tmp_dir"
         return 1
     fi
+    if [[ $operation == add ]]; then
+        upgrade_legacy_node_outbound_metadata "$is_conf_dir"
+    fi
     rm -rf "$tmp_dir"
     return 0
 }

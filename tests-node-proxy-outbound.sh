@@ -182,6 +182,12 @@ unified-parser)
         and .error == null
     ' <<<"$local_result_json" >/dev/null || fail "unified VLESS result should expose type, name, config, and no error: $local_result_json"
 
+    if parse_share_link 'http://bad' local_result_json; then
+        fail "unified parser should reject unsupported schemes"
+    fi
+    jq -e '.ok == false and .name == "" and (.config == null) and (.error | contains("仅支持"))' <<<"$local_result_json" >/dev/null || fail "unified parser should return a user-visible unsupported-scheme error: $local_result_json"
+    [[ -z $outbound_proxy_config_json && -z $outbound_proxy_name && -z $outbound_proxy_json ]] || fail "failed share-link parse left stale protocol globals"
+
     if parse_share_link 'ss://aes-128-gcm:secret@127.0.0.1:8388?remark=one&remark=two' local_result_json; then
         fail "unified parser should reject duplicate parameters"
     fi
