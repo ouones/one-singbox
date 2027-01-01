@@ -72,9 +72,12 @@ change <name> path <path|auto>
 change <name> passwd <password|auto>
 change <name> key <private-key|auto> [public-key]
 change <name> method <method|auto>
-change <name> sni <ip|domain>
+change <name> sni <domain|auto>
 change <name> new [...]
 change <name> name <new-name>
+change <name> entry <addr|auto>
+change <name> outbound
+change <name> note [note | --clear]
 change <name> psk <psk|auto>
 change <name> snell-version <5|6|auto>
 change <name> mode <default|unshaped|unsafe-raw|auto>
@@ -95,6 +98,7 @@ back to the JSON basename otherwise.
 relay add <local-port> <remote-addr> <remote-port>
 relay list
 relay info <local-port>
+relay note <local-port> [note | --clear]
 relay delete <local-port>
 ```
 
@@ -116,7 +120,6 @@ update [core|sh] [version]
 update.sh
 reinstall
 uninstall
-import
 fix [name]
 fix-all
 fix-config.json
