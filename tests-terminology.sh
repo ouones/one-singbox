@@ -29,6 +29,14 @@ if checksum_paths=$(grep -E '(^|/)(core\.sha256|core\.sh\.sha256|core\.sh\.md5)$
     fail "dual-file checksum artifacts are still present: $checksum_paths"
 fi
 
+# Caddy lifecycle management is fully removed from production code.
+[[ ! -e $repo_root/src/caddy.sh ]] || fail 'src/caddy.sh must be removed'
+for caddy_file in src/init.sh src/core.sh src/download.sh src/systemd.sh; do
+    if caddy_refs=$(grep -n -i caddy "$repo_root/$caddy_file"); then
+        fail "$caddy_file still contains Caddy references: $caddy_refs"
+    fi
+done
+
 # Release package layout: build a temporary archive from the workflow's own file list.
 package_command=$(sed -n 's/^[[:space:]]*tar zcvf \.release-artifacts\/code\.tar\.gz \(.*\)$/\1/p' "$repo_root/.github/workflows/release.yml")
 [[ -n $package_command ]] || fail 'release workflow is missing the code.tar.gz packaging command'
@@ -96,6 +104,9 @@ help_output=$(
 [[ $help_output == *'relay list'* && $help_output == *'relay info [local-port]'* && $help_output == *'relay note [local-port] [备注内容 | --clear]'* && $help_output == *'relay delete [local-port]'* ]] || fail 'help is missing a relay subcommand'
 [[ $help_output == *'端口转发'* ]] || fail 'help does not use 端口转发'
 [[ $help_output != *'中转'* ]] || fail "help still mixes relay wording: $help_output"
+for removed in 'Caddy' 'caddy' 'fix-caddyfile' 'update [core | sh | caddy]' 'start, stop, restart [caddy]' 'web [name]' 'no-auto-tls'; do
+    [[ $help_output != *"$removed"* ]] || fail "help still advertises removed Caddy entry: $removed"
+done
 
 run_cli_case() {
     local repo_dir=$1
@@ -122,7 +133,6 @@ sed -i \
     -e "s|^is_core_dir=/etc/|is_core_dir=$root/etc/|" \
     -e "s|^is_log_dir=/var/log/|is_log_dir=$root/var/log/|" \
     -e "s|^is_sh_bin=/usr/local/bin/|is_sh_bin=$root/usr/local/bin/|" \
-    -e "s|^is_caddy_dir=/etc/caddy$|is_caddy_dir=$root/etc/caddy|" \
     "$sh_dir/src/init.sh"
 chmod +x "$entry"
 

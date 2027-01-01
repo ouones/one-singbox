@@ -80,7 +80,6 @@ _init_pre_log_dir=${is_log_dir:-}
 _init_pre_sh_bin=${is_sh_bin:-}
 _init_pre_sh_dir=${is_sh_dir:-}
 _init_pre_config_json=${is_config_json:-}
-_init_pre_caddy_dir=${is_caddy_dir:-}
 _init_pre_tls_cer=${is_tls_cer:-}
 _init_pre_tls_key=${is_tls_key:-}
 
@@ -97,19 +96,8 @@ is_sh_dir=$is_core_dir/sh
 is_sh_repo=ouones/one-singbox
 is_pkg="wget unzip tar qrencode bash"
 is_config_json=$is_core_dir/config.json
-is_caddy_dir=/etc/caddy
-[[ $_init_pre_caddy_dir ]] && is_caddy_dir=$_init_pre_caddy_dir
-is_caddy_bin=$(type -P caddy)
-[[ ! $is_caddy_bin ]] && is_caddy_bin=/usr/local/bin/caddy
-is_caddy_repo=caddyserver/caddy
-is_caddyfile=$is_caddy_dir/Caddyfile
-is_caddy_conf=$is_caddy_dir/$is_script_name
-[[ ! -d $is_caddy_conf && -d $is_caddy_dir/233boy ]] && is_caddy_conf=$is_caddy_dir/233boy
 is_systemd=$(type -P systemctl)
 is_openrc=$(type -P rc-service)
-is_http_port=80
-is_https_port=443
-is_node_https_port=
 is_tls_cer=$is_core_dir/bin/tls.cer
 is_tls_key=$is_core_dir/bin/tls.key
 is_os_release=/etc/os-release
@@ -126,7 +114,7 @@ is_cgroup_v1_memory_limit=/sys/fs/cgroup/memory/memory.limit_in_bytes
 [[ $_init_pre_tls_cer ]] && is_tls_cer=$_init_pre_tls_cer
 [[ $_init_pre_tls_key ]] && is_tls_key=$_init_pre_tls_key
 unset _init_pre_core_dir _init_pre_core_bin _init_pre_conf_dir _init_pre_log_dir \
-    _init_pre_sh_bin _init_pre_sh_dir _init_pre_config_json _init_pre_caddy_dir \
+    _init_pre_sh_bin _init_pre_sh_dir _init_pre_config_json \
     _init_pre_tls_cer _init_pre_tls_key
 
 export LC_ALL=C
@@ -180,49 +168,6 @@ init_tls_keypair() {
     awk '/BEGIN PRIVATE KEY/,/END PRIVATE KEY/' "$is_tls_tmp" >"$is_tls_key"
     awk '/BEGIN CERTIFICATE/,/END CERTIFICATE/' "$is_tls_tmp" >"$is_tls_cer"
     rm -f "$is_tls_tmp"
-}
-
-init_caddy_service_probe() {
-    is_caddy_service=
-    if [[ $is_systemd ]]; then
-        if [[ $(systemctl show -p LoadState --value caddy.service 2>/dev/null) == loaded ]]; then
-            is_caddy_service=1
-        fi
-    elif [[ $is_openrc ]]; then
-        if [[ -f /etc/init.d/caddy ]]; then
-            is_caddy_service=1
-        fi
-    fi
-    return 0
-}
-
-init_caddy_probe() {
-    local mode=${1:-full}
-    [[ -f $is_caddy_bin && -d $is_caddy_dir ]] || return 0
-    init_caddy_service_probe
-    [[ $is_caddy_service ]] || return 0
-    is_caddy=1
-    if [[ $mode == full && $is_systemd ]]; then
-        if [[ -f /lib/systemd/system/caddy.service && ! $(grep '\-\-adapter caddyfile' /lib/systemd/system/caddy.service) ]]; then
-            load systemd.sh
-            install_service caddy
-            systemctl restart caddy >/dev/null 2>&1 || warn "Caddy 服务自动重启失败，请检查 caddy.service 状态。"
-        fi
-    fi
-    is_caddy_ver=$("$is_caddy_bin" version 2>/dev/null | head -n1 | cut -d " " -f1)
-    [[ $mode == version ]] && return 0
-    if [[ $mode == full && -f $is_caddyfile ]]; then
-        is_tmp_http_port=$(grep -E '^ {2,}http_port|^http_port' "$is_caddyfile" | grep -E -o '[0-9]+')
-        is_tmp_https_port=$(grep -E '^ {2,}https_port|^https_port' "$is_caddyfile" | grep -E -o '[0-9]+')
-        [[ $is_tmp_http_port ]] && is_http_port=$is_tmp_http_port
-        [[ $is_tmp_https_port ]] && is_https_port=$is_tmp_https_port
-    fi
-    if [[ $(pgrep -f "$is_caddy_bin" 2>/dev/null) ]]; then
-        is_caddy_status=$(_green running)
-    else
-        is_caddy_status=$(_red_bg stopped)
-        is_caddy_stop=1
-    fi
 }
 
 service_status_read() {
@@ -325,39 +270,32 @@ init_entry() {
         ;;
     v | ver | version)
         init_core_ver
-        init_caddy_probe version
         is_core_defer_modules=1
         ;;
     s | status)
         init_core_ver
-        init_caddy_probe status
         is_core_defer_modules=1
         ;;
     i | info | url | qr | debug)
         init_core_ver
         core_status_read
-        init_caddy_probe status
         ;;
-    d | del | rm | dd | ddel | un | uninstall | dns | fix-caddyfile)
+    d | del | rm | dd | ddel | un | uninstall | dns)
         init_core_ver
-        init_caddy_probe status
         ;;
     log | bbr)
         init_core_ver
-        init_caddy_probe status
         is_core_defer_modules=1
         ;;
     u | up | update | U | update.sh | reinstall)
         init_arch_detect
         init_core_ver
-        init_caddy_probe status
         ;;
     *)
         init_arch_detect
         init_core_ver
         init_tls_keypair
         core_status_read
-        init_caddy_probe full
         load log.sh
         log_limit_init || warn "无法启用日志容量维护。请从“系统工具”重新设置日志占用上限。"
         load systemd.sh

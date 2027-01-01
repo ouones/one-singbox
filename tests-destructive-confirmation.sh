@@ -27,10 +27,6 @@ exit 0
 FAKE_APT
     cat >"$case_dir/bin/systemctl" <<'FAKE_SYS'
 #!/usr/bin/env bash
-if [[ $1 == show && $* == *caddy.service* ]]; then
-    printf 'not-found\n'
-    exit 0
-fi
 if [[ $1 == is-active ]]; then
     [[ $2 == --quiet ]] || printf 'active\n'
     exit 0
@@ -94,7 +90,6 @@ JSON
                 is_sh_bin="$1/bin/sb"
                 is_config_json="$1/core/config.json"
                 is_core_bin="$1/core/bin/sing-box"
-                is_caddy_dir="$1/caddy"
                 is_core_ver=1.14.4
                 is_sh_ver=test
                 source "$1/sh/src/core.sh"
@@ -134,7 +129,6 @@ run_relay_delete_confirmation_matrix() {
                 is_sh_bin="$1/bin/sb"
                 is_config_json="$1/core/config.json"
                 is_core_bin="$1/core/bin/sing-box"
-                is_caddy_dir="$1/caddy"
                 is_core_ver=1.14.4
                 is_sh_ver=test
                 source "$1/sh/src/core.sh"
@@ -177,12 +171,9 @@ run_uninstall_confirmation_matrix() {
                 is_sh_bin="$CASE_DIR/install/sing-box"
                 is_config_json="$CASE_DIR/core/config.json"
                 is_core_bin="$CASE_DIR/core/bin/sing-box"
-                is_caddy_dir="$CASE_DIR/install/caddy"
                 is_core_ver=1.14.4
                 is_sh_ver=test
                 source "$CASE_DIR/sh/src/core.sh"
-                is_caddy=1
-                is_caddy_bin="$CASE_DIR/install/caddy-bin"
                 is_systemd=1
                 is_openrc=
                 qrcode_dependency_checked() { return 0; }
@@ -238,7 +229,6 @@ printf "RELOADED_PANEL\n"' "$case_dir/reinstall/sing-box" "$case_dir/reinstall/s
                 is_core_ver=1.14.4
                 is_sh_ver=test
                 source "$CASE_DIR/reinstall/apps/src/core.sh"
-                is_caddy=
                 is_systemd=
                 is_openrc=
                 touch "$is_core_dir/qrcode-dependency-checked"

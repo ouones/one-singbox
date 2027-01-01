@@ -79,11 +79,11 @@ is_log_dir=$case_dir/install/log
 is_sh_bin=$case_dir/install/sing-box
 is_config_json=$case_dir/core/config.json
 is_core_bin=/bin/true
-is_caddy_dir=$case_dir/install/caddy
-is_caddy_bin=$case_dir/install/caddy-bin
-mkdir -p "$is_core_dir" "$is_log_dir" "$is_caddy_dir" "$is_conf_dir"
+caddy_dir=$case_dir/install/caddy
+caddy_bin=$case_dir/install/caddy-bin
+mkdir -p "$is_core_dir" "$is_log_dir" "$caddy_dir" "$is_conf_dir"
 printf 'core\n' >"$is_sh_bin"
-printf 'caddy\n' >"$is_caddy_bin"
+printf 'caddy\n' >"$caddy_bin"
 qrcode_dependency_checked() { return 0; }
 core_status_read() { is_core_ver=1.50; is_core_status=运行中; }
 log_limit_read() { printf '200'; }
@@ -92,7 +92,6 @@ load() { [[ $1 == log.sh ]] && return 0; return 0; }
 manage() { :; }
 log_limit_remove() { :; }
 sed() { :; }
-is_caddy=1
 is_systemd=
 is_openrc=
 
@@ -105,7 +104,7 @@ output=$(cat "$case_dir/output")
 [[ $output != *'请选择卸载范围'* && $output != *'Caddy'* ]] || { echo "FAIL: uninstall still mentions Caddy or a removal scope: $output" >&2; exit 1; }
 [[ $(grep -Fc -- '------------- one-singbox script' <<<"$output") == 1 ]] || { echo "FAIL: uninstall repainted the main menu: $output" >&2; exit 1; }
 [[ ! -e $is_core_dir && ! -e $is_sh_bin ]] || { echo "FAIL: uninstall did not remove the installed payload" >&2; exit 1; }
-[[ -d $is_caddy_dir && -f $is_caddy_bin ]] || { echo "FAIL: uninstall removed user-managed Caddy assets" >&2; exit 1; }
+[[ -d $caddy_dir && -f $caddy_bin ]] || { echo "FAIL: uninstall removed user-managed Caddy assets" >&2; exit 1; }
 CASE
 
 # Hysteria2 / AnyTLS change menus must not offer the unsupported username item.

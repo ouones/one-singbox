@@ -8,10 +8,6 @@ get_latest_version() {
         name="$is_script_name 脚本"
         url="https://api.github.com/repos/$is_sh_repo/releases/latest"
         ;;
-    caddy)
-        name="Caddy"
-        url="https://api.github.com/repos/$is_caddy_repo/releases/latest"
-        ;;
     esac
     latest_ver=$(_wget -qO- "$url" | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n1)
     [[ ! $latest_ver ]] && {
@@ -49,16 +45,6 @@ download() {
         fi
         tar zxf "$tmpfile" -C "$is_sh_dir"
         chmod +x "$is_sh_bin" "${is_sh_bin/$is_core/sb}"
-        ;;
-    caddy)
-        name="Caddy"
-        tmpfile=$tmpdir/caddy.tar.gz
-        # https://github.com/caddyserver/caddy/releases/download/v2.6.4/caddy_2.6.4_linux_amd64.tar.gz
-        link="https://github.com/${is_caddy_repo}/releases/download/${latest_ver}/caddy_${latest_ver:1}_linux_${is_arch}.tar.gz"
-        download_file
-        tar zxf "$tmpfile" -C "$tmpdir"
-        cp -f "$tmpdir/caddy" "$is_caddy_bin"
-        chmod +x "$is_caddy_bin"
         ;;
     esac
     rm -rf "$tmpdir"

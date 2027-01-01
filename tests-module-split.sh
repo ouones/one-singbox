@@ -54,7 +54,6 @@ sed -i \
     -e "s|^is_core_dir=/etc/|is_core_dir=$root/etc/|" \
     -e "s|^is_log_dir=/var/log/|is_log_dir=$root/var/log/|" \
     -e "s|^is_sh_bin=/usr/local/bin/|is_sh_bin=$root/usr/local/bin/|" \
-    -e "s|^is_caddy_dir=/etc/caddy$|is_caddy_dir=$root/etc/caddy|" \
     "$sh_dir/src/init.sh"
 chmod +x "$entry"
 

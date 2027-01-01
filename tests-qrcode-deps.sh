@@ -158,7 +158,6 @@ rewrite_paths() {
     -e "s|/usr/bin/jq|$root/usr/bin/jq|g" \
     -e "s|/lib/systemd/system|$root/lib/systemd/system|g" \
     -e "s|/etc/init.d|$root/etc/init.d|g" \
-    -e "s|/etc/caddy|$root/etc/caddy|g" \
     "$file"
 }
 
@@ -421,8 +420,6 @@ SYSTEMCTL
 #!/usr/bin/env bash
 source "$QRCODE_TEST_CORE"
 is_sh_ver=v1.34
-is_caddy=1
-is_caddy_ver=v2.8.0
 ask() {
   case $1 in
     mainmenu) REPLY=6 ;;
@@ -590,9 +587,8 @@ rm -f "$qrcode_test_bin/qrencode"
 rm -f "$update_root/etc/sing-box/qrcode-dependency-checked"
 : >"$update_package_log"
 run_active_update v1.14.0 success update core v1.14.0 >"$update_workdir/core-update.out" 2>&1 || fail "same-version core update failed"
-run_active_update v2.8.0 success update caddy v2.8.0 >"$update_workdir/caddy-update.out" 2>&1 || fail "same-version Caddy update failed"
-[[ ! -s $update_package_log ]] || fail "core or Caddy update triggered QR package operations"
-[[ ! -f $update_root/etc/sing-box/qrcode-dependency-checked ]] || fail "core or Caddy update consumed the QR check marker"
+[[ ! -s $update_package_log ]] || fail "core update triggered QR package operations"
+[[ ! -f $update_root/etc/sing-box/qrcode-dependency-checked ]] || fail "core update consumed the QR check marker"
 
 [[ $(<"$update_root/etc/sing-box/conf/keep.json") == '{"keep":true}' ]] || fail "script update changed node configuration"
 [[ $(<"$update_root/etc/sing-box/log-limit-mb") == 100 ]] || fail "script update changed log limit settings"

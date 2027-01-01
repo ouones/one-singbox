@@ -90,29 +90,26 @@ main del VLESS-REALITY-12346.json >/dev/null || fail 'delete'
 # Domain nodes are external-frontend targets: no Caddy install/config/DNS checks.
 (
     is_sh_dir=$REPO_ROOT
-    is_caddy=1
-    is_caddy_dir=$workdir/caddy
-    is_caddyfile=$is_caddy_dir/Caddyfile
-    is_caddy_conf=$is_caddy_dir/conf.d
-    is_http_port=80
-    is_https_port=8443
+    caddy_dir=$workdir/caddy
+    caddyfile=$caddy_dir/Caddyfile
+    caddy_conf=$caddy_dir/conf.d
     is_change= is_config_file= is_new_protocol= host= is_use_tls= is_use_host= is_use_uuid= is_use_path= is_use_port= port= uuid= path= password= is_dont_show_info=
-    mkdir -p "$is_caddy_conf"
-    printf '# user caddy\n' >"$is_caddyfile"
-    printf 'sentinel site\n' >"$is_caddy_conf/ext.example.conf"
+    mkdir -p "$caddy_conf"
+    printf '# user caddy\n' >"$caddyfile"
+    printf 'sentinel site\n' >"$caddy_conf/ext.example.conf"
     get_port() { tmp_port=33333; }
     wget() { printf 'WGET:%s\n' "$*" >>"$workdir/wget.log"; return 1; }
     : >"$workdir/wget.log"
     : >"$workdir/manage.log"
     caddy_snapshot() {
-        cat "$is_caddyfile" "$is_caddy_conf/ext.example.conf"
+        cat "$caddyfile" "$caddy_conf/ext.example.conf"
     }
     caddy_before=$(caddy_snapshot)
 
     main add vws ext.example 33333333-3333-3333-3333-333333333333 /ws >/dev/null || fail 'external-frontend node creation'
     node=$is_conf_dir/VLESS-WS-TLS-33333.json
     jq -e '.inbounds[0].listen == "127.0.0.1" and .inbounds[0].listen_port == 33333 and .inbounds[0].transport.headers.host == "ext.example" and .inbounds[0].transport.path == "/ws" and .inbounds[0].users[0].uuid == "33333333-3333-3333-3333-333333333333"' "$node" >/dev/null || fail 'domain node listens on loopback with domain/uuid/path'
-    [[ ! -e $is_caddy_conf/ext.example.conf.add ]] || fail 'domain add created a Caddy site addon'
+    [[ ! -e $caddy_conf/ext.example.conf.add ]] || fail 'domain add created a Caddy site addon'
     [[ $(caddy_snapshot) == "$caddy_before" ]] || fail 'domain add modified user Caddy files'
     ! grep -Fq 'restart caddy' "$workdir/manage.log" || fail 'domain add restarted Caddy'
     [[ ! -s $workdir/wget.log ]] || fail "domain add ran a DNS probe: $(<"$workdir/wget.log")"
@@ -146,6 +143,12 @@ main del VLESS-REALITY-12346.json >/dev/null || fail 'delete'
     if (main change VLESS-WS-TLS-34443.json proxy-site example.com >/dev/null 2>&1); then fail 'removed change proxy-site accepted'; fi
     if (main no-auto-tls >/dev/null 2>&1); then fail 'removed no-auto-tls accepted'; fi
     if (main host-test >/dev/null 2>&1); then fail 'removed host-test accepted'; fi
+    if (main install-caddy >/dev/null 2>&1); then fail 'removed install-caddy accepted'; fi
+    if (main fix-caddyfile >/dev/null 2>&1); then fail 'removed fix-caddyfile accepted'; fi
+    if (main update caddy >/dev/null 2>&1); then fail 'removed update caddy accepted'; fi
+    if (main start caddy >/dev/null 2>&1); then fail 'removed start caddy accepted'; fi
+    if (main stop caddy >/dev/null 2>&1); then fail 'removed stop caddy accepted'; fi
+    if (main restart caddy >/dev/null 2>&1); then fail 'removed restart caddy accepted'; fi
 
     main fix VLESS-WS-TLS-34443.json >/dev/null || fail 'domain fix'
     main fix-all >/dev/null || fail 'domain fix-all'
@@ -163,18 +166,18 @@ main del VLESS-REALITY-12346.json >/dev/null || fail 'delete'
 {"inbounds":[{"tag":"VLESS-WS-TLS-36000.json","type":"vless","listen":"127.0.0.1","listen_port":36000,"users":[{"uuid":"44444444-4444-4444-4444-444444444444"}],"tls":{"enabled":true,"key_path":"/etc/sing-box/bin/tls.key","certificate_path":"/etc/sing-box/bin/tls.cer"},"transport":{"type":"ws","path":"/legacy","headers":{"host":"legacy.example"}}}],"outbounds":[{"type":"direct"}]}
 JSON
     printf '{"outbound_mode":"V4优先","caddy_https_port":"8443"}\n' >"$is_conf_dir/.quan-meta/VLESS-WS-TLS-36000.json.meta.json"
-    printf 'legacy site\n' >"$is_caddy_conf/legacy.example.conf"
-    legacy_snapshot=$(cat "$is_caddyfile" "$is_caddy_conf/ext.example.conf" "$is_caddy_conf/legacy.example.conf")
+    printf 'legacy site\n' >"$caddy_conf/legacy.example.conf"
+    legacy_snapshot=$(cat "$caddyfile" "$caddy_conf/ext.example.conf" "$caddy_conf/legacy.example.conf")
     node_snapshot=$(cat "$is_conf_dir/VLESS-WS-TLS-36000.json" "$is_conf_dir/.quan-meta/VLESS-WS-TLS-36000.json.meta.json")
     legacy_out=$(main info VLESS-WS-TLS-36000.json 2>&1) || fail 'legacy domain info'
     [[ $legacy_out == *'外部前置：请自行维护 Caddy 与域名解析'* ]] || fail "legacy domain info missing notice: $legacy_out"
     is_dont_show_info=1 info VLESS-WS-TLS-36000.json
     [[ $is_url == 'vless://44444444-4444-4444-4444-444444444444@legacy.example:443?'* ]] || fail "legacy domain share link must ignore Caddy metadata port: $is_url"
     is_dont_show_info=
-    [[ $(cat "$is_caddyfile" "$is_caddy_conf/ext.example.conf" "$is_caddy_conf/legacy.example.conf") == "$legacy_snapshot" ]] || fail 'legacy domain info modified Caddy files'
+    [[ $(cat "$caddyfile" "$caddy_conf/ext.example.conf" "$caddy_conf/legacy.example.conf") == "$legacy_snapshot" ]] || fail 'legacy domain info modified Caddy files'
     [[ $(cat "$is_conf_dir/VLESS-WS-TLS-36000.json" "$is_conf_dir/.quan-meta/VLESS-WS-TLS-36000.json.meta.json") == "$node_snapshot" ]] || fail 'legacy domain info modified node or metadata'
     main del VLESS-WS-TLS-36000.json >/dev/null || fail 'legacy domain delete'
-    [[ -f $is_caddy_conf/legacy.example.conf ]] || fail 'legacy domain delete removed Caddy site'
+    [[ -f $caddy_conf/legacy.example.conf ]] || fail 'legacy domain delete removed Caddy site'
 
     # AnyTLS only keeps the self-signed/IP path; the removed domain argument is rejected.
     caddy_before=$(caddy_snapshot)

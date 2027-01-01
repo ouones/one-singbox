@@ -85,31 +85,6 @@ ProtectSystem=full
 [Install]
 WantedBy=multi-user.target"
         ;;
-    caddy)
-        cat >/lib/systemd/system/caddy.service <<<"
-#https://github.com/caddyserver/dist/blob/master/init/caddy.service
-[Unit]
-Description=Caddy
-Documentation=https://caddyserver.com/docs/
-After=network.target network-online.target
-Requires=network-online.target
-
-[Service]
-Type=notify
-User=root
-Group=root
-ExecStart=$is_caddy_bin run --environ --config $is_caddyfile --adapter caddyfile
-ExecReload=$is_caddy_bin reload --config $is_caddyfile --adapter caddyfile
-TimeoutStopSec=5s
-LimitNPROC=10000
-LimitNOFILE=1048576
-PrivateTmp=true
-ProtectSystem=full
-#AmbientCapabilities=CAP_NET_BIND_SERVICE
-
-[Install]
-WantedBy=multi-user.target"
-        ;;
     esac
 
     # enable, reload
@@ -146,27 +121,6 @@ depend() {
 }
 EOF
         chmod +x "/etc/init.d/$is_core"
-        ;;
-    caddy)
-        cat >/etc/init.d/caddy <<EOF
-#!/sbin/openrc-run
-
-name="Caddy"
-description="Caddy web server"
-
-command="$is_caddy_bin"
-command_args="run --environ --config $is_caddyfile --adapter caddyfile"
-command_background=true
-pidfile="/run/\${RC_SVCNAME}.pid"
-
-supervisor=supervise-daemon
-
-depend() {
-    need net
-    after firewall
-}
-EOF
-        chmod +x /etc/init.d/caddy
         ;;
     esac
 
