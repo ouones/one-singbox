@@ -96,26 +96,68 @@ fi
 create_caddy_config() {
     shared_config_lock || { err "${shared_config_error:-无法获取公共配置锁}"; return 1; }
     load caddy.sh
-    if [[ $is_install_caddy ]]; then
-        caddy_config new
-        [[ -f $is_caddyfile ]] || { shared_config_unlock; err "无法创建 Caddy 主配置文件."; return 1; }
+    if ! caddy_tx_begin; then
+        shared_config_unlock
+        err "无法备份 Caddy 配置."
+        return 1
     fi
-    if [[ ! $(grep "$is_caddy_conf" "$is_caddyfile" 2>/dev/null) ]]; then
-        msg "import $is_caddy_conf/*.conf" >>"$is_caddyfile" || {
+    if [[ $is_install_caddy || ! -s $is_caddyfile ]]; then
+        if ! caddy_config new || [[ ! -f $is_caddyfile ]]; then
+            caddy_tx_restore
+            caddy_tx_cleanup
+            shared_config_unlock
+            err "无法创建 Caddy 主配置文件."
+            return 1
+        fi
+    fi
+    if [[ ! $(grep -F "$is_caddy_conf" "$is_caddyfile" 2>/dev/null) ]]; then
+        local caddyfile_content
+        caddyfile_content=$(cat "$is_caddyfile"; printf 'import %s/*.conf\n' "$is_caddy_conf")
+        if ! caddy_write_atomic "$is_caddyfile" <<<"$caddyfile_content"; then
+            caddy_tx_restore
+            caddy_tx_cleanup
             shared_config_unlock
             err "无法更新 Caddy 主配置文件."
             return 1
-        }
+        fi
     fi
     if [[ ! -d $is_caddy_conf ]] && ! mkdir -p "$is_caddy_conf"; then
+        caddy_tx_restore
+        caddy_tx_cleanup
         shared_config_unlock
         err "无法创建 Caddy 配置目录."
         return 1
     fi
-    caddy_config "$1"
-    [[ -s $is_caddy_conf/${host}.conf ]] || { shared_config_unlock; err "无法创建 Caddy 站点配置文件."; return 1; }
+    local caddy_create_cfg=${is_config_name:-${is_config_file:-}}
+    if [[ $caddy_create_cfg && ! $(meta_get "$caddy_create_cfg" '.caddy_https_port') ]]; then
+        local caddy_create_port=${is_node_https_port:-$is_https_port}
+        if ! meta_set "$caddy_create_cfg" caddy_https_port "$caddy_create_port"; then
+            caddy_tx_restore
+            caddy_tx_cleanup
+            shared_config_unlock
+            err "无法保存 Caddy 端口配置."
+            return 1
+        fi
+    fi
+    if ! caddy_config "$1" || [[ ! -s $is_caddy_conf/${host}.conf ]]; then
+        caddy_tx_restore
+        caddy_tx_cleanup
+        shared_config_unlock
+        err "无法创建 Caddy 站点配置文件."
+        return 1
+    fi
+    if [[ $old_host && $old_host != "$host" ]] && ! caddy_sync_host_site "$old_host"; then
+        caddy_tx_restore
+        caddy_tx_cleanup
+        shared_config_unlock
+        err "无法更新旧域名 Caddy 站点配置."
+        return 1
+    fi
+    caddy_apply_restart "Caddy 配置已更新" || {
+        shared_config_unlock
+        return 1
+    }
     shared_config_unlock
-    manage_restart_checked caddy "Caddy 配置已更新" || return 1
 }
 
 rebuild_runtime_config() {
@@ -518,6 +560,10 @@ ask() {
             [[ $(grep path <<<"$is_ask_set") && ! $(is_test path "$REPLY") ]] && {
                 [[ ! $tmp_uuid ]] && get_uuid
                 msg "$is_err 请输入正确的路径, 例如: /$tmp_uuid"
+                continue
+            }
+            [[ $(grep host <<<"$is_ask_set") && ! $(is_test domain "$REPLY") ]] && {
+                msg "$is_err 请输入正确的域名, 例如: example.com"
                 continue
             }
             [[ $(grep uuid <<<"$is_ask_set") && ! $(is_test uuid "$REPLY") ]] && {
@@ -1246,8 +1292,24 @@ main() {
     fix-caddyfile)
         if [[ $is_caddy ]]; then
             load caddy.sh
-            caddy_config new
-            manage_restart_checked caddy "Caddyfile 已更新" || return 1
+            shared_config_lock || { err "${shared_config_error:-无法获取公共配置锁}"; return 1; }
+            if ! caddy_tx_begin; then
+                shared_config_unlock
+                err "无法备份 Caddy 配置."
+                return 1
+            fi
+            if ! caddy_config new || ! caddy_sync_all_sites; then
+                caddy_tx_restore
+                caddy_tx_cleanup
+                shared_config_unlock
+                err "Caddyfile 更新失败，已恢复原配置."
+                return 1
+            fi
+            caddy_apply_restart "Caddyfile 已更新" || {
+                shared_config_unlock
+                return 1
+            }
+            shared_config_unlock
             _green "\nfix 完成.\n"
         else
             err "无法执行此操作"

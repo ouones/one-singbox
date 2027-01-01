@@ -302,12 +302,6 @@ create() {
             node_migration_applied=1
             is_config_file=$is_config_name
             msg "\n节点配置已应用: $(_green "$is_config_name")\n"
-            if [[ $is_caddy && $is_change && $old_host ]]; then
-                is_del_host=$old_host
-                if [[ $host != "$old_host" && -f $is_caddy_conf/$is_del_host.conf ]]; then
-                    rm -rf "$is_caddy_conf/$is_del_host.conf" "$is_caddy_conf/$is_del_host.conf.add"
-                fi
-            fi
         else
             [[ $is_snell_tmp_file ]] && rm -f "$is_snell_tmp_file"
             apply_node_config_lifecycle add "" "$is_config_name" "$is_new_json" "$lifecycle_metadata_json" || {
@@ -541,11 +535,35 @@ change() {
                 [[ $is_auto ]] && get_port && is_new_port=$tmp_port
             [[ ! $is_new_port ]] && ask string is_new_port "请输入新监听端口 (1-65535):"
                 if [[ $is_caddy && $host ]]; then
+                    config_port_used "$is_new_port" "" tcp && { err "无法使用 ($is_new_port) 端口"; return 1; }
                     net=$is_old_net
-                    is_https_port=$is_new_port
+                    is_node_https_port=$is_new_port
+                    local caddy_change_cfg=${is_config_file:-$is_config_name}
+                    shared_config_lock || { err "${shared_config_error:-无法获取公共配置锁}"; return 1; }
                     load caddy.sh
-                    caddy_config "$net"
-                    manage_restart_checked caddy "Caddy 端口配置已更新" || return 1
+                    if ! caddy_tx_begin; then
+                        shared_config_unlock
+                        err "无法备份 Caddy 配置."
+                        return 1
+                    fi
+                    if ! meta_set "$caddy_change_cfg" caddy_https_port "$is_new_port"; then
+                        caddy_tx_cleanup
+                        shared_config_unlock
+                        err "无法保存 Caddy 端口配置."
+                        return 1
+                    fi
+                    if ! caddy_config "$net"; then
+                        caddy_tx_restore
+                        caddy_tx_cleanup
+                        shared_config_unlock
+                        err "无法更新 Caddy 站点配置."
+                        return 1
+                    fi
+                    caddy_apply_restart "Caddy 端口配置已更新" || {
+                        shared_config_unlock
+                        return 1
+                    }
+                    shared_config_unlock
                     info
                 else
                     add "$net" "$is_new_port"
@@ -704,7 +722,7 @@ change() {
             11)
                 # new proxy site
                 is_new_proxy_site=$3
-                [[ ! $is_caddy && ! $host ]] && {
+                [[ ! $is_caddy || ! $host ]] && {
                     err "($is_config_file) 不支持更改伪装网站."
                     return 1
                 }
@@ -712,8 +730,24 @@ change() {
                 [[ ! $is_new_proxy_site ]] && ask string is_new_proxy_site "请输入新的反向代理目标域名 (例如 example.com):"
                 proxy_site=$(sed 's#^.*//##;s#/$##' <<<"$is_new_proxy_site")
                 load caddy.sh
-                caddy_config proxy
-                manage_restart_checked caddy "伪装网站配置已更新" || return 1
+                shared_config_lock || { err "${shared_config_error:-无法获取公共配置锁}"; return 1; }
+                if ! caddy_tx_begin; then
+                    shared_config_unlock
+                    err "无法备份 Caddy 配置."
+                    return 1
+                fi
+                if ! caddy_config proxy; then
+                    caddy_tx_restore
+                    caddy_tx_cleanup
+                    shared_config_unlock
+                    err "无法更新伪装网站配置."
+                    return 1
+                fi
+                caddy_apply_restart "伪装网站配置已更新" || {
+                    shared_config_unlock
+                    return 1
+                }
+                shared_config_unlock
                 msg "\n已更新伪装网站为: $(_green "$proxy_site") \n"
                 ;;
             12)
@@ -952,10 +986,30 @@ del() {
                 is_del_host=$old_host
             }
             if [[ $is_del_host && $host != "$old_host" && -f $is_caddy_conf/$is_del_host.conf ]]; then
-                rm -rf "$is_caddy_conf/$is_del_host.conf" "$is_caddy_conf/$is_del_host.conf.add"
-                if [[ ! $is_new_json ]]; then
-                    manage_restart_checked caddy "已移除 Caddy 站点配置" || return 1
+                load caddy.sh
+                shared_config_lock || { err "${shared_config_error:-无法获取公共配置锁}"; return 1; }
+                if ! caddy_tx_begin; then
+                    shared_config_unlock
+                    err "无法备份 Caddy 配置."
+                    return 1
                 fi
+                if ! caddy_sync_host_site "$is_del_host"; then
+                    caddy_tx_restore
+                    caddy_tx_cleanup
+                    shared_config_unlock
+                    err "无法更新 Caddy 站点配置."
+                    return 1
+                fi
+                if [[ ! $is_new_json ]]; then
+                    caddy_apply_restart "已移除 Caddy 站点配置" || {
+                        shared_config_unlock
+                        return 1
+                    }
+                    is_del_host=
+                else
+                    caddy_tx_cleanup
+                fi
+                shared_config_unlock
             fi
         }
     fi
@@ -998,6 +1052,11 @@ select_node_protocol() {
 # add a config
 add() {
     local caddy_shared_lock= protocol_choice_status ss_method_status sni_pick_status= is_protocol_from_menu=
+    is_install_caddy=
+    if [[ ! $is_change ]]; then
+        is_node_https_port=
+        old_host=
+    fi
     is_custom_node_name=
     is_custom_node_note=
     [[ ! $1 && ! $is_change ]] && unset is_new_protocol
@@ -1268,6 +1327,10 @@ add() {
         fi
         # set host
         [[ ! $host ]] && ask string host "输入域名 (需解析到本机公网 IP):"
+        if [[ $host && ! $(is_test domain "$host") ]]; then
+            err "域名 ($host) 格式无效."
+            return 1
+        fi
         # test host dns
         get host-test
     else
@@ -1537,14 +1600,22 @@ get() {
 
             is_config_name=$is_config_file
 
-            if [[ $is_caddy && $host && -f $is_caddy_conf/$host.conf ]]; then
-                is_tmp_https_port=$(grep -E -o "$host:[1-9][0-9]?+" "$is_caddy_conf/$host.conf" | sed 's/.*://')
+            is_node_https_port=
+            is_tmp_https_port=
+            if [[ $is_caddy && $host ]]; then
+                is_node_https_port=$(meta_get "$is_config_file" '.caddy_https_port')
+                [[ $is_node_https_port =~ ^[1-9][0-9]*$ ]] || is_node_https_port=
+                if [[ ! $is_node_https_port && -f $is_caddy_conf/$host.conf ]]; then
+                    is_tmp_https_port=$(grep -E -o "^$host:[1-9][0-9]+" "$is_caddy_conf/$host.conf" | sed 's/.*://' | sort -u)
+                    if [[ $is_tmp_https_port && $is_tmp_https_port != *$'\n'* ]]; then
+                        is_node_https_port=$is_tmp_https_port
+                    fi
+                fi
             fi
             if [[ $host && ! -f $is_caddy_conf/$host.conf ]]; then
                 is_no_auto_tls=1
             fi
-            [[ $is_tmp_https_port ]] && is_https_port=$is_tmp_https_port
-            [[ $is_client && $host ]] && port=$is_https_port
+            [[ $is_client && $host ]] && port=${is_node_https_port:-$is_https_port}
             get protocol "$is_protocol-$net_type" || return $?
         fi
         return 0
@@ -1733,6 +1804,7 @@ info() {
     fi
     # is_color=$(shuf -i 41-45 -n1)
     is_color=44
+    local info_https_port=${is_node_https_port:-$is_https_port}
     is_node_name=$(node_name_for_link "${is_config_file:-$is_config_name}")
     case $net in
     ws | tcp | h2 | quic | http*)
@@ -1741,7 +1813,7 @@ info() {
             is_can_change=(0 1 2 3 5 13 14 15 16)
             is_info_show=(0 1 2 3 4 6 7 8)
             [[ $is_protocol == 'vmess' ]] && {
-                is_vmess_url=$(jq -cn --arg ps "$is_node_name" --arg add "$is_addr" --arg port "$is_https_port" --arg id "$uuid" --arg net "$net" --arg host "$host" --arg path "$path" '{v:2,ps:$ps,add:$add,port:$port,id:$id,aid:"0",net:$net,host:$host,path:$path,tls:"tls"}')
+                is_vmess_url=$(jq -cn --arg ps "$is_node_name" --arg add "$is_addr" --arg port "$info_https_port" --arg id "$uuid" --arg net "$net" --arg host "$host" --arg path "$path" '{v:2,ps:$ps,add:$add,port:$port,id:$id,aid:"0",net:$net,host:$host,path:$path,tls:"tls"}')
                 is_url=vmess://$(echo -n "$is_vmess_url" | base64 -w 0)
             } || {
                 [[ $is_protocol == "trojan" ]] && {
@@ -1750,10 +1822,10 @@ info() {
                     is_can_change=(0 1 2 3 4 13 14 15 16)
                     is_info_show=(0 1 2 10 4 6 7 8)
                 }
-                is_url="$is_protocol://$uuid@$host:$is_https_port?encryption=none&security=tls&type=$net&host=$host&path=$path#$is_node_name"
+                is_url="$is_protocol://$uuid@$host:$info_https_port?encryption=none&security=tls&type=$net&host=$host&path=$path#$is_node_name"
             }
             [[ $is_caddy ]] && is_can_change+=(11)
-            is_info_str=("$is_protocol" "$is_addr" "$is_https_port" "$uuid" "$net" "$host" "$path" 'tls')
+            is_info_str=("$is_protocol" "$is_addr" "$info_https_port" "$uuid" "$net" "$host" "$path" 'tls')
         else
             is_type=none
             is_can_change=(0 1 5 13 14 15 16)
