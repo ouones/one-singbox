@@ -703,6 +703,7 @@ cli_out=$(timeout 2 bash -c '
     is_dont_get_ip=1
     render_qrcode() { :; }
     manage() { :; }
+    sleep() { :; }
     main add ss 31101 pass-cli aes-128-gcm
 ' _ "$CORE_FILE" "$case_dir" < <(exec >/dev/null 2>&1; command sleep 2) 2>&1) || fail "non-interactive CLI add hung or failed: $cli_out"
 ! grep -Fq '输入备注' <<<"$cli_out" || fail "non-interactive CLI add emitted note prompt: $cli_out"
@@ -737,6 +738,7 @@ pipe_out=$(timeout 3 bash -c '
     export ONE_SINGBOX_READ_TIMEOUT=0.2
     render_qrcode() { :; }
     manage() { :; }
+    sleep() { :; }
     add ss 31105 pass-pipe aes-128-gcm
 ' _ "$CORE_FILE" "$case_dir" < <(printf 'MyPipeNode\n'; exec >/dev/null 2>&1; command sleep 1) 2>&1) || fail "interactive add hung on silent pipe at note prompt: $pipe_out"
 jq -e '.node_name == "MyPipeNode" and .outbound_mode == "V4优先" and (has("note") | not)' "$is_conf_dir/.quan-meta/Shadowsocks-31105.json.meta.json" >/dev/null || fail "interactive add silent pipe timeout wrote unexpected note"
