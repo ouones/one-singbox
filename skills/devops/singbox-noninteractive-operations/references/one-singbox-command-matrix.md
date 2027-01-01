@@ -25,7 +25,6 @@ change <name> <option> [args... | auto]
 del <name>
 ddel <name...>
 gen <protocol> [args... | auto]
-no-auto-tls <protocol> [args... | auto]
 debug [name]
 ```
 
@@ -43,7 +42,7 @@ add tcp | ws | http | quic [port] [uuid]
 add wss | h2 | hu [host] [uuid] [/path]
 add vws | vh2 | vhu [host] [uuid] [/path]
 add tws | th2 | thu [host] [uuid] [/path]
-add anytls [port] [password] [domain]
+add anytls [port] [password]
 add direct | door [port] [remote-addr] [remote-port]
 add snell [port] [psk] [version]
 ```
@@ -55,7 +54,9 @@ and Snell. Use the current target's `sing-box help` if the installed script is
 newer than this matrix.
 
 `auto` clears the corresponding positional value and lets the script generate a
-value. For TLS protocols, the host/domain still needs to be supplied. Snell v6
+value. For TLS protocols, the host/domain still needs to be supplied; the node
+then acts as an external-frontend target (listens on 127.0.0.1, share link uses
+port 443) and the user is responsible for their own Caddy and DNS. Snell v6
 requires a core version of at least 1.14.0.
 
 ## Change options
@@ -73,7 +74,6 @@ change <name> key <private-key|auto> [public-key]
 change <name> method <method|auto>
 change <name> sni <ip|domain>
 change <name> new [...]
-change <name> web <domain>
 change <name> name <new-name>
 change <name> psk <psk|auto>
 change <name> snell-version <5|6|auto>
@@ -109,17 +109,16 @@ dns <selector|set> [value]
 status
 start
 stop
-restart [caddy]
+restart
 bbr
 log [trace|debug|info|warn|error|fatal|panic|none|del]
-update [core|sh|caddy] [version]
+update [core|sh] [version]
 update.sh
 reinstall
 uninstall
 import
 fix [name]
 fix-all
-fix-caddyfile
 fix-config.json
 ```
 

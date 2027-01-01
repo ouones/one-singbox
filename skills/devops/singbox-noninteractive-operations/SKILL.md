@@ -100,8 +100,9 @@ that form as a blocking follow operation.
    wget, tar, jq, systemd/OpenRC, DNS, GitHub reachability, and port conflicts.
    The criterion is a selected deployment path with its blocker evidence recorded.
 3. **Inspect existing state.** Check for an existing one-singbox installation,
-   nodes, relays, Caddy, and service state. Never overwrite an existing install
-   without an explicit reinstall or migration request.
+   nodes, relays, any user-managed reverse proxy (e.g. Caddy), and service
+   state. Never overwrite an existing install without an explicit reinstall or
+   migration request.
 4. **Deploy and verify.** Install through the standard script when possible;
    otherwise use the documented offline/IPv6-only or Alpine/OpenRC path. Verify
    the wrapper version, service state, configuration directory, and a valid

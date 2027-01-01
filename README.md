@@ -84,7 +84,7 @@ one-singbox 最低支持 sing-box 内核 **1.14.0**；低于该版本时脚本�
 sb add snell
 ```
 
-Snell 创建需要 sing-box 内核 **1.14.0 或更高版本**，默认创建 v6；AnyTLS 需要 **1.12.0 或更高版本**。需要域名及自动 TLS 的配置，请先阅读[协议与 TLS 条件](docs/usage.md#协议与-tls)。
+Snell 创建需要 sing-box 内核 **1.14.0 或更高版本**，默认创建 v6；AnyTLS 需要 **1.12.0 或更高版本**。需要域名并自行配置 Caddy 外部前置的配置，请先阅读[协议与 TLS 条件](docs/usage.md#协议与-tls)。
 
 更多操作见[使用说明](docs/usage.md)：[节点出站](docs/usage.md#节点出站)、[端口转发](docs/usage.md#端口转发)、[二维码](docs/usage.md#二维码与分享)、[日志管理](docs/usage.md#日志与容量限制)。端口转发无内置认证，使用前应通过防火墙或网络 ACL 限制来源。
 
@@ -146,7 +146,6 @@ sb help
 ## 致谢
 
 - [SagerNet/sing-box](https://github.com/SagerNet/sing-box)：代理与转发内核。
-- [Caddy](https://github.com/caddyserver/caddy)：相关 TLS 配置使用的 Web 服务。
 - [libqrencode](https://github.com/fukuchi/libqrencode)：终端二维码生成工具。
 
 许可证见 [LICENSE](LICENSE)。问题反馈请提交到[本项目 Issues](https://github.com/ouones/one-singbox/issues)，并附脚本/内核版本、系统环境和已隐去凭据的错误信息。
