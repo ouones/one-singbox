@@ -546,20 +546,8 @@ ask() {
 
 # uninstall
 uninstall() {
-    local uninstall_scope="将删除 sing-box 程序、服务和配置，日志维护服务及日志，以及 one-singbox 程序、脚本和快捷命令" uninstall_choice_status
-    if [[ $is_caddy ]]; then
-        menu_select parent is_do_uninstall "\n请选择卸载范围:\n" "仅卸载内核与脚本（保留 Caddy）" "全部卸载（含 Caddy）"
-        uninstall_choice_status=$?
-        [[ $uninstall_choice_status == 2 ]] && return 2
-        [[ $uninstall_choice_status == 0 ]] || return 1
-        if [[ $is_do_uninstall == '全部卸载（含 Caddy）' ]]; then
-            confirm_exact_yes "$uninstall_scope；还将删除 Caddy 服务、程序及整个 /etc/caddy 安装和配置目录。确认卸载" || { msg "已取消卸载。"; return 2; }
-        else
-            confirm_exact_yes "$uninstall_scope。Caddy 服务、程序及 /etc/caddy 安装和配置目录保留，不删除。确认卸载" || { msg "已取消卸载。"; return 2; }
-        fi
-    else
-        confirm_exact_yes "$uninstall_scope。Caddy 未安装，不涉及 Caddy 删除。确认卸载" || { msg "已取消卸载。"; return 2; }
-    fi
+    local uninstall_scope="将删除 sing-box 程序、服务和配置，日志维护服务及日志，以及 one-singbox 程序、脚本和快捷命令"
+    confirm_exact_yes "$uninstall_scope。确认卸载" || { msg "已取消卸载。"; return 2; }
     manage stop &>/dev/null
     manage disable &>/dev/null
     load log.sh
@@ -571,16 +559,6 @@ uninstall() {
         rm -f "/etc/init.d/$is_core"
     fi
     sed -i "/$is_core/d" /root/.bashrc
-    # uninstall caddy only when the full-removal scope was selected
-    if [[ $is_do_uninstall == '全部卸载（含 Caddy）' ]]; then
-        manage stop caddy &>/dev/null
-        manage disable caddy &>/dev/null
-        if [[ $is_systemd ]]; then
-            rm -rf "$is_caddy_dir" "$is_caddy_bin" /lib/systemd/system/caddy.service
-        elif [[ $is_openrc ]]; then
-            rm -rf "$is_caddy_dir" "$is_caddy_bin" /etc/init.d/caddy
-        fi
-    fi
     [[ $is_install_sh ]] && return # reinstall
     _green "\n卸载完成!"
     msg "脚本哪里需要完善? 请反馈"
