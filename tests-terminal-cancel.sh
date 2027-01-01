@@ -511,7 +511,7 @@ def verify(core_file):
     proc, status = run_case(
         "uninstall-confirm",
         core_file,
-        ["UNINSTALL_CONFIRM_INPUT", "sing-box 程序、服务和配置", "Caddy 未安装", b"\x03", "已取消当前操作", b"\n", "UNINSTALL_RETURNED"],
+        ["UNINSTALL_CONFIRM_INPUT", "sing-box 程序、服务和配置", b"\x03", "已取消当前操作", b"\n", "UNINSTALL_RETURNED"],
     )
     if status != 0:
         raise AssertionError(f"uninstall-confirm: process did not return normally (status {status})\n{proc.text()}")

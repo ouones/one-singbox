@@ -631,58 +631,20 @@ run_uninstall_copy_case() {
 set -o pipefail
 fail() { echo "FAIL(uninstall-copy): $*" >&2; exit 1; }
 load_case_core "$CASE_DIR"
+menu_select() { fail 'uninstall must not ask for a removal scope'; }
 confirm_exact_yes() {
-    confirmation=$1
     printf '%s [仅输入 YES 确认]: ' "$1"
     return 1
 }
 
-run_case() {
-    local caddy=$1 choice=$2 expected_label=$3
+for caddy in 1 ''; do
     is_caddy=$caddy
-    confirmation=
-    if [[ $caddy ]]; then
-        output=$(printf '%s\n' "$choice" | uninstall 2>&1)
-    else
-        output=$(uninstall </dev/null 2>&1)
-    fi
-    if [[ $caddy ]]; then
-        [[ $output == *'仅卸载内核与脚本（保留 Caddy）'* ]] || fail "uninstall choice explains core and script: $output"
-        [[ $output == *'全部卸载（含 Caddy）'* ]] || fail "uninstall choice explains full removal: $output"
-        [[ $output != *'仅卸载 sing-box 和 one-singbox'* && $output != *'卸载 sing-box、one-singbox 和 Caddy'* ]] || fail "uninstall choices use concise labels: $output"
-    else
-        [[ $output != *'全部卸载'* ]] || fail "full uninstall is only shown when Caddy exists: $output"
-    fi
-    [[ $output == *"$expected_label"* ]] || fail "selected uninstall confirms '$expected_label': $output"
+    output=$(uninstall </dev/null 2>&1)
+    [[ $output == *'sing-box 程序、服务和配置'* && $output == *'日志维护服务及日志'* && $output == *'one-singbox 程序、脚本和快捷命令'* ]] || fail "uninstall ($caddy) explains the removal scope: $output"
+    [[ $output == *'[仅输入 YES 确认]:'* ]] || fail "uninstall ($caddy) shows a single confirmation: $output"
+    [[ $output != *'请选择卸载范围'* && $output != *'Caddy'* && $output != *'/etc/caddy'* ]] || fail "uninstall ($caddy) must not offer a Caddy scope choice or mention Caddy: $output"
     [[ $output == *'已取消卸载。'* ]] || fail "declining uninstall cancels before changes: $output"
-}
-
-run_case 1 1 'one-singbox 程序、脚本和快捷命令'
-[[ $output == *'Caddy 服务、程序及 /etc/caddy 安装和配置目录保留，不删除'* ]] || fail "core-and-script uninstall explains that Caddy is preserved: $output"
-run_case 1 2 'Caddy'
-[[ $output == *'Caddy 服务'* ]] || fail "full uninstall confirms Caddy service removal: $output"
-[[ $output == *'/etc/caddy'* ]] || fail "full uninstall confirms the Caddy directory scope: $output"
-run_case '' '' 'one-singbox 程序、脚本和快捷命令'
-CASE
-}
-
-run_caddy_uninstall_selection_case() {
-    local case_dir
-    case_dir=$(init_isolated_env caddy-uninstall)
-    CASE_DIR="$case_dir" bash <<'CASE' || exit 1
-set -o pipefail
-fail() { echo "FAIL(caddy-uninstall): $*" >&2; exit 1; }
-load_case_core "$CASE_DIR"
-ask() { fail 'numbered Caddy uninstall scope must use menu_select parent'; }
-confirm_exact_yes() { fail '0 must not continue to uninstall confirmation'; }
-manage() { fail '0 must not change services'; }
-log_limit_remove() { fail '0 must not remove logs'; }
-is_caddy=1
-
-output=$(printf '0\n' | uninstall 2>&1); status=$?
-[[ $status == 2 ]] || fail "0 returns from Caddy uninstall scope: status=$status output=$output"
-[[ $output == *'0) 返回上级'* ]] || fail "Caddy uninstall scope shows the shared return item: $output"
-[[ $output == *'1) 仅卸载内核与脚本（保留 Caddy）'* && $output == *'2) 全部卸载（含 Caddy）'* ]] || fail "Caddy uninstall scope keeps business numbering: $output"
+done
 CASE
 }
 
@@ -856,7 +818,6 @@ run_system_settings_case
 run_dns_display_mapping_case
 run_interactive_help_case
 run_uninstall_copy_case
-run_caddy_uninstall_selection_case
 run_child_back_case
 run_protocol_cancel_case
 run_cli_relay_list_case

@@ -96,14 +96,16 @@ is_caddy=1
 is_systemd=
 is_openrc=
 
-printf '8\n2\nYES\n\n0\n' | is_main_menu >"$case_dir/output" 2>&1
+printf '8\nYES\n\n0\n' | is_main_menu >"$case_dir/output" 2>&1
 status=$?
 output=$(cat "$case_dir/output")
 [[ $status == 0 ]] || { echo "FAIL: finished uninstall must end the session with success: status=$status $output" >&2; exit 1; }
 [[ $output == *'卸载完成!'* ]] || { echo "FAIL: uninstall result is missing: $output" >&2; exit 1; }
 [[ $output != *'按回车返回菜单'* ]] || { echo "FAIL: uninstall still asks for Enter before leaving: $output" >&2; exit 1; }
+[[ $output != *'请选择卸载范围'* && $output != *'Caddy'* ]] || { echo "FAIL: uninstall still mentions Caddy or a removal scope: $output" >&2; exit 1; }
 [[ $(grep -Fc -- '------------- one-singbox script' <<<"$output") == 1 ]] || { echo "FAIL: uninstall repainted the main menu: $output" >&2; exit 1; }
 [[ ! -e $is_core_dir && ! -e $is_sh_bin ]] || { echo "FAIL: uninstall did not remove the installed payload" >&2; exit 1; }
+[[ -d $is_caddy_dir && -f $is_caddy_bin ]] || { echo "FAIL: uninstall removed user-managed Caddy assets" >&2; exit 1; }
 CASE
 
 # Hysteria2 / AnyTLS change menus must not offer the unsupported username item.
