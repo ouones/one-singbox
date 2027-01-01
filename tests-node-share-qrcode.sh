@@ -136,6 +136,24 @@ is_change=
 manage_log="$case_dir/manage.log"
 : >"$manage_log"
 manage() { printf '%s\n' "$*" >>"$manage_log"; }
+systemctl() {
+  case $1 in
+    restart)
+      printf '%s\n' "$*" >>"$manage_log"
+      return 0
+      ;;
+    is-active)
+      [[ $2 == --quiet ]] || printf 'active\n'
+      return 0
+      ;;
+    show)
+      [[ $* == *'MainPID'* ]] && printf '4321\n'
+      return 0
+      ;;
+  esac
+  return 0
+}
+sleep() { :; }
 is_port_used() { return 1; }
 printf '%s\n' '{"outbounds":[{"tag":"direct","type":"direct"}],"route":{"rules":[]}}' >"$is_config_json"
 
