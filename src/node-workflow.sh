@@ -102,7 +102,7 @@ current_outbound_mode_display() {
 # selection (exit code 2).
 read_proxy_link() {
     local out_var=$1 proxy_type=$2 label=$3 can_reuse=$4
-    local IFS= link= link_prompt= parse_error=
+    local IFS= link= link_prompt= parse_error= result=
     if [[ $can_reuse == 1 ]]; then
         link_prompt="请输入 $label 分享链接 (回车保留当前配置；输入内容隐藏):"
     else
@@ -127,15 +127,16 @@ read_proxy_link() {
             continue
             ;;
         esac
-        if parse_proxy_uri "$proxy_type" "$link"; then
+        if parse_share_link "$link" result "$proxy_type"; then
             msg "已接收分享链接（输入内容已隐藏）。"
-            printf -v "$out_var" '%s' "$link"
+            printf -v "$out_var" '%s' "$result"
             return 0
         fi
-        if [[ $proxy_type == ss ]]; then
-            parse_error=${outbound_proxy_parse_error:-SS 链接格式或参数无效，请检查地址、端口和加密方式.}
-        else
-            parse_error=${outbound_proxy_parse_error:-VLESS 链接格式或参数无效}
+        parse_error=$(jq -r '.error // empty' <<<"$result" 2>/dev/null)
+        if [[ ! $parse_error && $proxy_type == ss ]]; then
+            parse_error='SS 链接格式或参数无效，请检查地址、端口和加密方式.'
+        elif [[ ! $parse_error ]]; then
+            parse_error='VLESS 链接格式或参数无效'
         fi
         msg "$is_err $parse_error"
         msg "可重新粘贴 $label 分享链接，或输入 0 返回选择节点出站方式。"
@@ -143,7 +144,7 @@ read_proxy_link() {
 }
 
 edit_node_outbound_mode() {
-    local metadata_file proxy_config= proxy_name= proxy_json= current_proxy_type outbound_status link_status
+    local metadata_file proxy_config= proxy_name= proxy_json= proxy_result= current_proxy_type outbound_status link_status
     local can_reuse= link_used=
     while :; do
         printf '\n当前节点出站方式: %s\n' "$(current_outbound_mode_display "$is_config_file")"
@@ -173,12 +174,12 @@ edit_node_outbound_mode() {
             if [[ $is_outbound_mode == 'SS 出站' ]]; then
                 can_reuse=
                 [[ $current_proxy_type == shadowsocks ]] && can_reuse=1
-                read_proxy_link is_outbound_ss_uri ss Shadowsocks "$can_reuse"
+                read_proxy_link proxy_result ss Shadowsocks "$can_reuse"
                 link_status=$?
             else
                 can_reuse=
                 [[ $current_proxy_type == vless ]] && can_reuse=1
-                read_proxy_link is_outbound_vless_uri vless VLESS "$can_reuse"
+                read_proxy_link proxy_result vless VLESS "$can_reuse"
                 link_status=$?
             fi
             if [[ $link_status == 2 ]]; then
@@ -186,14 +187,10 @@ edit_node_outbound_mode() {
                 continue
             fi
             [[ $link_status == 0 ]] || return 1
-            if [[ $is_outbound_mode == 'SS 出站' && $is_outbound_ss_uri ]]; then
+            if [[ $proxy_result ]]; then
                 link_used=1
-            elif [[ $is_outbound_mode == 'VLESS 出站' && $is_outbound_vless_uri ]]; then
-                link_used=1
-            fi
-            if [[ $link_used ]]; then
-                proxy_config=$outbound_proxy_config_json
-                proxy_name=$outbound_proxy_name
+                proxy_config=$(jq -c '.config' <<<"$proxy_result") || return 1
+                proxy_name=$(jq -r '.name' <<<"$proxy_result") || return 1
             fi
         fi
         apply_node_outbound_mode "$is_config_file" "$is_outbound_mode" "$proxy_config" "$proxy_name" || { err "$outbound_apply_error"; return 1; }
@@ -352,53 +349,10 @@ create() {
         msg
         ;;
     caddy)
-        shared_config_lock || { err "${shared_config_error:-无法获取公共配置锁}"; return 1; }
-        load caddy.sh
-        if [[ $is_install_caddy ]]; then
-            caddy_config new
-            [[ -f $is_caddyfile ]] || { shared_config_unlock; err "无法创建 Caddy 主配置文件."; return 1; }
-        fi
-        if [[ ! $(grep "$is_caddy_conf" "$is_caddyfile" 2>/dev/null) ]]; then
-            msg "import $is_caddy_conf/*.conf" >>"$is_caddyfile" || {
-                shared_config_unlock
-                err "无法更新 Caddy 主配置文件."
-                return 1
-            }
-        fi
-        if [[ ! -d $is_caddy_conf ]] && ! mkdir -p "$is_caddy_conf"; then
-            shared_config_unlock
-            err "无法创建 Caddy 配置目录."
-            return 1
-        fi
-        caddy_config "$2"
-        [[ -s $is_caddy_conf/${host}.conf ]] || { shared_config_unlock; err "无法创建 Caddy 站点配置文件."; return 1; }
-        shared_config_unlock
-        manage_restart_checked caddy "Caddy 配置已更新" || return 1
+        create_caddy_config "$2" || return $?
         ;;
     config.json)
-        local candidate_config
-        shared_config_lock || { err "${shared_config_error:-无法获取公共配置锁}"; return 1; }
-        is_log='log:{output:"/var/log/'$is_core'/access.log",level:"info","timestamp":true}'
-        is_dns='dns:{}'
-        is_ntp='ntp:{"enabled":true,"server":"time.apple.com"},'
-        if [[ -f $is_config_json ]]; then
-            [[ $(jq .ntp.enabled "$is_config_json") != "true" ]] && is_ntp=
-        else
-            [[ ! $is_ntp_on ]] && is_ntp=
-        fi
-        is_outbounds='outbounds:[{tag:"direct",type:"direct"}]'
-        is_server_config_json=$(jq "{$is_log,$is_dns,$is_ntp$is_outbounds}" <<<{})
-        candidate_config=$(mktemp "$is_config_json.rebuild.XXXXXX") || { shared_config_unlock; err "无法创建候选公共配置"; return 1; }
-        printf '%s\n' "$is_server_config_json" >"$candidate_config" || { rm -f "$candidate_config"; shared_config_unlock; err "无法写入候选公共配置"; return 1; }
-        if ! sync_runtime_node_outbound_modes "$candidate_config" "$is_config_json" "$is_conf_dir" 1; then
-            rm -f "$candidate_config"
-            shared_config_unlock
-            err "节点代理路由同步失败: ${runtime_sync_error:-未知错误}"
-            return 1
-        fi
-        rm -f "$candidate_config"
-        shared_config_unlock
-        manage_restart_checked "" "公共配置已更新" || return 1
+        rebuild_runtime_config
         ;;
     esac
 }
@@ -1427,7 +1381,7 @@ add() {
 
     # install caddy
     if [[ $is_install_caddy ]]; then
-        get install-caddy
+        install_caddy
     fi
 
     if [[ $is_caddy && $host && ! $is_no_auto_tls && ! $is_gen ]]; then
@@ -1750,24 +1704,6 @@ get() {
         is_dns_type="a"
         [[ $(grep ":" <<<"$ip") ]] && is_dns_type="aaaa"
         is_host_dns=$(_wget -qO- --header="accept: application/dns-json" "https://one.one.one.one/dns-query?name=$host&type=$is_dns_type")
-        ;;
-    install-caddy)
-        _green "\n安装 Caddy 实现自动配置 TLS.\n"
-        load download.sh
-        download caddy
-        load systemd.sh
-        install_service caddy &>/dev/null
-        is_caddy=1
-        _green "安装 Caddy 成功.\n"
-        ;;
-    reinstall)
-        is_install_sh=$(cat "$is_sh_dir/install.sh")
-        uninstall || return $?
-        bash <<<"$is_install_sh" || return 1
-        if [[ ${is_interactive_operation:-0} == 1 ]]; then
-            msg "正在重新加载新版本面板...\n"
-            return "$is_reload_exit_code"
-        fi
         ;;
     esac
 }
