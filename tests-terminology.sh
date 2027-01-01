@@ -104,9 +104,25 @@ help_output=$(
 [[ $help_output == *'relay list'* && $help_output == *'relay info [local-port]'* && $help_output == *'relay note [local-port] [备注内容 | --clear]'* && $help_output == *'relay delete [local-port]'* ]] || fail 'help is missing a relay subcommand'
 [[ $help_output == *'端口转发'* ]] || fail 'help does not use 端口转发'
 [[ $help_output != *'中转'* ]] || fail "help still mixes relay wording: $help_output"
-for removed in 'Caddy' 'caddy' 'fix-caddyfile' 'update [core | sh | caddy]' 'start, stop, restart [caddy]' 'web [name]' 'no-auto-tls'; do
+for removed in 'Caddy' 'caddy' 'fix-caddyfile' 'install-caddy' 'host-test' 'update [core | sh | caddy]' 'start, stop, restart [caddy]' 'web' 'no-auto-tls'; do
     [[ $help_output != *"$removed"* ]] || fail "help still advertises removed Caddy entry: $removed"
 done
+[[ $help_output == *'u, update [core | sh] [ver]'* ]] || fail 'help is missing the remaining update syntax'
+[[ $help_output == *'start, stop, restart'* ]] || fail 'help is missing the remaining service commands'
+
+about_output=$(
+    cd "$repo_root" || exit 1
+    is_sh_ver=test
+    is_core_ver=1.14.4
+    is_sh_repo=ouones/one-singbox
+    is_core_repo=SagerNet/sing-box
+    msg() { printf '%b\n' "$*"; }
+    msg_ul() { printf '%s' "$*"; }
+    source src/help.sh
+    about
+)
+[[ $about_output == *'sing-box 内核版本: 1.14.4'* ]] || fail "about page is missing the sing-box version: $about_output"
+[[ $about_output != *'Caddy'* && $about_output != *'caddy'* ]] || fail "about page still mentions Caddy: $about_output"
 
 run_cli_case() {
     local repo_dir=$1

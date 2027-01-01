@@ -138,9 +138,10 @@ that form as a blocking follow operation.
   bounded helper instead.
 - One-singbox write operations can restart sing-box automatically. Report that
   side effect and verify the service afterward.
-- TLS creation can still prompt when a domain is missing or automatic TLS finds a
-  port conflict; do not call that path non-interactive unless all conditions are
-  satisfied.
+- `*-tls` creation still requires a domain and prompts when it is missing; the
+  node is an external-frontend target (listens on 127.0.0.1, share link uses
+  port 443) and the user manages Caddy and DNS. Do not call that path
+  non-interactive unless the domain is supplied.
 - Alpine/OpenRC and IPv6-only hosts may need a separate download and service path;
   do not force a Debian/systemd assumption.
 - Do not print passwords, UUIDs, PSKs, private keys, or complete share URLs in an
