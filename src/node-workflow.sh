@@ -264,7 +264,7 @@ create() {
             msg
             return
         }
-        if [[ ! $is_change ]]; then
+        if [[ ! $previous_config_file ]]; then
             lifecycle_metadata_json=$(jq -cn \
                 --arg node_name "${is_custom_node_name:-}" \
                 --arg note "${is_custom_node_note:-}" \

@@ -53,6 +53,7 @@ printf 'invalid old state\n' >"$is_core_dir/frontend.json"
 (main add reality 23456 22222222-2222-2222-2222-222222222222 new.example.com >/dev/null) || fail 'create ordinary Reality node'
 jq -e '.inbounds[0].listen == "::" and .inbounds[0].listen_port == 23456' "$is_conf_dir/VLESS-REALITY-23456.json" >/dev/null || fail 'new node default listener'
 cp "$is_conf_dir/VLESS-REALITY-12345.json" "$workdir/original-node"
+rm -f "$workdir/active-listen"
 touch "$REJECT_CHECK_FILE"
 if output=$(main change VLESS-REALITY-12345.json entry 127.0.0.1 2>&1); then fail 'invalid candidate reported success'; fi
 [[ $output == *'完整候选节点配置校验失败'* ]] || fail "candidate validation failure not reported: $output"
