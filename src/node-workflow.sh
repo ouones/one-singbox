@@ -322,10 +322,6 @@ create() {
             }
         fi
         [[ $new_node_lock ]] && shared_config_unlock
-        # caddy auto tls
-        if [[ $is_caddy && $host && ! $is_no_auto_tls ]]; then
-            create caddy "$net" || return $?
-        fi
         # restart core
         if [[ ! $node_migration_applied ]]; then
             manage_restart_checked "" "节点配置已保存" || return 1
@@ -341,9 +337,6 @@ create() {
         msg
         jq <<<"$is_new_json"
         msg
-        ;;
-    caddy)
-        create_caddy_config "$2" || return $?
         ;;
     config.json)
         rebuild_runtime_config
@@ -396,9 +389,6 @@ change() {
             ;;
         sni | servername | servernames)
             is_change_id=10
-            ;;
-        web | proxy-site)
-            is_change_id=11
             ;;
         name | rename)
             is_change_id=13
@@ -498,7 +488,6 @@ change() {
                     is_protocol=
                     is_auto_get_config=
                     is_reality=
-                    is_anytls_domain=
                     continue 2
                 fi
                 [[ $change_choice_status == 0 ]] || return 1
@@ -527,44 +516,15 @@ change() {
                     is_new_servername=$4
                     is_servername=$4
                 fi
-                [[ $host && ! $is_caddy || $is_no_auto_tls ]] && { err "($is_config_file) 不支持更改端口, 因为没啥意义."; return 1; }
                 if [[ $is_new_port && ! $is_auto ]]; then
                     [[ ! $(is_test port "$is_new_port") ]] && { err "请输入正确的端口, 可选(1-65535)"; return 1; }
                     [[ $is_new_port != 443 && $(node_port_used "$is_new_port" "$is_protocol") && ${is_protocol,,} != snell ]] && { err "无法使用 ($is_new_port) 端口"; return 1; }
                 fi
                 [[ $is_auto ]] && get_port && is_new_port=$tmp_port
             [[ ! $is_new_port ]] && ask string is_new_port "请输入新监听端口 (1-65535):"
-                if [[ $is_caddy && $host ]]; then
-                    config_port_used "$is_new_port" "" tcp && { err "无法使用 ($is_new_port) 端口"; return 1; }
-                    net=$is_old_net
-                    is_node_https_port=$is_new_port
-                    local caddy_change_cfg=${is_config_file:-$is_config_name}
-                    shared_config_lock || { err "${shared_config_error:-无法获取公共配置锁}"; return 1; }
-                    load caddy.sh
-                    if ! caddy_tx_begin; then
-                        shared_config_unlock
-                        err "无法备份 Caddy 配置."
-                        return 1
-                    fi
-                    if ! meta_set "$caddy_change_cfg" caddy_https_port "$is_new_port"; then
-                        caddy_tx_cleanup
-                        shared_config_unlock
-                        err "无法保存 Caddy 端口配置."
-                        return 1
-                    fi
-                    if ! caddy_config "$net"; then
-                        caddy_tx_restore
-                        caddy_tx_cleanup
-                        shared_config_unlock
-                        err "无法更新 Caddy 站点配置."
-                        return 1
-                    fi
-                    caddy_apply_restart "Caddy 端口配置已更新" || {
-                        shared_config_unlock
-                        return 1
-                    }
-                    shared_config_unlock
-                    info
+                if [[ $host ]]; then
+                    port=$is_new_port
+                    add "$net"
                 else
                     add "$net" "$is_new_port"
                 fi
@@ -574,7 +534,6 @@ change() {
                 is_new_host=$3
                 [[ ! $host ]] && { err "($is_config_file) 不支持更改域名."; return 1; }
             [[ ! $is_new_host ]] && ask string is_new_host "请输入新域名 (需解析到本机公网 IP):"
-                old_host=$host # del old host
                 add "$net" "$is_new_host"
                 ;;
             3)
@@ -718,37 +677,6 @@ change() {
                 fi
                 is_servername=$is_new_servername
                 add "$net"
-                ;;
-            11)
-                # new proxy site
-                is_new_proxy_site=$3
-                [[ ! $is_caddy || ! $host ]] && {
-                    err "($is_config_file) 不支持更改伪装网站."
-                    return 1
-                }
-                [[ ! -f $is_caddy_conf/${host}.conf.add ]] && { err "无法配置伪装网站."; return 1; }
-                [[ ! $is_new_proxy_site ]] && ask string is_new_proxy_site "请输入新的反向代理目标域名 (例如 example.com):"
-                proxy_site=$(sed 's#^.*//##;s#/$##' <<<"$is_new_proxy_site")
-                load caddy.sh
-                shared_config_lock || { err "${shared_config_error:-无法获取公共配置锁}"; return 1; }
-                if ! caddy_tx_begin; then
-                    shared_config_unlock
-                    err "无法备份 Caddy 配置."
-                    return 1
-                fi
-                if ! caddy_config proxy; then
-                    caddy_tx_restore
-                    caddy_tx_cleanup
-                    shared_config_unlock
-                    err "无法更新伪装网站配置."
-                    return 1
-                fi
-                caddy_apply_restart "伪装网站配置已更新" || {
-                    shared_config_unlock
-                    return 1
-                }
-                shared_config_unlock
-                msg "\n已更新伪装网站为: $(_green "$proxy_site") \n"
                 ;;
             12)
                 # new socks user
@@ -978,40 +906,6 @@ del() {
             return 1
         }
         [[ ! $is_no_del_msg ]] && _green "\n已删除: $is_config_file\n"
-
-        [[ $is_caddy ]] && {
-            is_del_host=$host
-            [[ $is_change ]] && {
-                [[ ! $old_host ]] && return # no host exist or not set new host;
-                is_del_host=$old_host
-            }
-            if [[ $is_del_host && $host != "$old_host" && -f $is_caddy_conf/$is_del_host.conf ]]; then
-                load caddy.sh
-                shared_config_lock || { err "${shared_config_error:-无法获取公共配置锁}"; return 1; }
-                if ! caddy_tx_begin; then
-                    shared_config_unlock
-                    err "无法备份 Caddy 配置."
-                    return 1
-                fi
-                if ! caddy_sync_host_site "$is_del_host"; then
-                    caddy_tx_restore
-                    caddy_tx_cleanup
-                    shared_config_unlock
-                    err "无法更新 Caddy 站点配置."
-                    return 1
-                fi
-                if [[ ! $is_new_json ]]; then
-                    caddy_apply_restart "已移除 Caddy 站点配置" || {
-                        shared_config_unlock
-                        return 1
-                    }
-                    is_del_host=
-                else
-                    caddy_tx_cleanup
-                fi
-                shared_config_unlock
-            fi
-        }
     fi
     if [[ ! $(ls "$is_conf_dir" | grep .json) && ! $is_change ]]; then
         warn "当前配置目录为空! 因为你刚刚删除了最后一个配置文件."
@@ -1028,22 +922,14 @@ del() {
 # 选择添加节点使用的协议，供添加流程与「返回选择协议」复用。
 select_node_protocol() {
     local protocol_status protocol_index
-    if [[ $is_no_auto_tls ]]; then
-        is_tmp_list=()
-        for v in "${protocol_list[@]}"; do
-            [[ $(grep -i "\-tls$" <<<"$v") ]] && is_tmp_list+=("$v")
-        done
-        menu_select parent is_new_protocol "\n选择协议:\n" "${is_tmp_list[@]}"
-    else
-        is_tmp_list=()
-        for protocol_index in "${!protocol_list[@]}"; do
-            case $protocol_index in
-            5 | 6 | 10 | 17) is_tmp_list+=('--') ;;
-            esac
-            is_tmp_list+=("${protocol_list[$protocol_index]}")
-        done
-        menu_select parent is_new_protocol "\n选择协议:\n" "${is_tmp_list[@]}"
-    fi
+    is_tmp_list=()
+    for protocol_index in "${!protocol_list[@]}"; do
+        case $protocol_index in
+        5 | 6 | 10 | 17) is_tmp_list+=('--') ;;
+        esac
+        is_tmp_list+=("${protocol_list[$protocol_index]}")
+    done
+    menu_select parent is_new_protocol "\n选择协议:\n" "${is_tmp_list[@]}"
     protocol_status=$?
     return "$protocol_status"
 }
@@ -1051,12 +937,9 @@ select_node_protocol() {
 # --- extracted from src/core.sh lines 1697-2135 ---
 # add a config
 add() {
-    local caddy_shared_lock= protocol_choice_status ss_method_status sni_pick_status= is_protocol_from_menu=
-    is_install_caddy=
-    if [[ ! $is_change ]]; then
-        is_node_https_port=
-        old_host=
-    fi
+    local protocol_choice_status ss_method_status sni_pick_status= is_protocol_from_menu=
+    is_use_tls= is_use_port= is_use_uuid= is_use_host= is_use_path= is_use_pass= is_use_method=
+    is_use_door_addr= is_use_door_port= is_use_version= is_use_servername= is_use_socks_user= is_use_socks_pass=
     is_custom_node_name=
     is_custom_node_note=
     [[ ! $1 && ! $is_change ]] && unset is_new_protocol
@@ -1067,6 +950,7 @@ add() {
     fi
     is_lower=${1,,}
     if [[ $is_lower ]]; then
+        is_new_protocol=
         case $is_lower in
         ws | tcp | quic | http)
             is_new_protocol=VMess-${is_lower^^}
@@ -1174,8 +1058,8 @@ add() {
     anytls*)
         is_use_port=$2
         is_use_pass=$3
-        [[ $4 ]] && is_anytls_domain=$4
-        is_add_opts="[port] [password] [domain]"
+        [[ $4 ]] && { err "AnyTLS 不支持域名参数，仅保留自签证书/IP 直连路径."; return 1; }
+        is_add_opts="[port] [password]"
         ;;
     socks*)
         is_socks=1
@@ -1206,8 +1090,7 @@ add() {
     if [[ $is_set_new_protocol ]]; then
         case $is_old_net in
         h2 | ws | httpupgrade)
-            old_host=$host
-            [[ ! $is_use_tls ]] && unset host is_no_auto_tls
+            [[ ! $is_use_tls ]] && unset host
             ;;
         reality)
             net_type=
@@ -1219,12 +1102,6 @@ add() {
         esac
         [[ ! $(is_test uuid "$uuid") ]] && uuid=
         [[ $(is_test uuid "$password") ]] && uuid=$password
-    fi
-
-    # no-auto-tls only use h2,ws,grpc
-    if [[ $is_no_auto_tls && ! $is_use_tls ]]; then
-        err "$is_new_protocol 不支持手动配置 tls."
-        return 1
     fi
 
     # prefer args.
@@ -1298,41 +1175,14 @@ add() {
         [[ $is_use_socks_pass ]] && is_socks_pass=$is_use_socks_pass
     fi
 
-    # anytls with domain (ACME TLS)
-    if [[ $is_anytls_domain && ! $is_change && ! $is_gen ]]; then
-        get_ip
-        host=$is_anytls_domain
-        get host-test
-        host=
-    fi
-
     if [[ $is_use_tls ]]; then
-        if [[ ! $is_no_auto_tls && ! $is_caddy && ! $is_gen && ! $is_dont_test_host ]]; then
-            # test auto tls
-            [[ $(is_test port_used 80) || $(is_test port_used 443) ]] && {
-                get_port
-                is_http_port=$tmp_port
-                get_port
-                is_https_port=$tmp_port
-                warn "端口 (80 或 443) 已经被占用, 你也可以考虑使用 no-auto-tls"
-                msg "\e[41m no-auto-tls 帮助(help)\e[0m: $(msg_ul https://github.com/ouones/one-singbox/blob/main/docs/usage.md)\n"
-                msg "\n Caddy 将使用非标准端口实现自动配置 TLS, HTTP:$is_http_port HTTPS:$is_https_port\n"
-                if ! confirm_action "确认使用非标准端口安装 Caddy"; then
-                    msg "\n已取消安装 Caddy，本次添加节点已取消。"
-                    form_cancel
-                    return 1
-                fi
-            }
-            is_install_caddy=1
-        fi
+        [[ ! $is_gen ]] && msg "\n外部前置：请自行将域名解析到本机，并用自配 Caddy 等前置反代到节点内部监听端口。"
         # set host
         [[ ! $host ]] && ask string host "输入域名 (需解析到本机公网 IP):"
         if [[ $host && ! $(is_test domain "$host") ]]; then
             err "域名 ($host) 格式无效."
             return 1
         fi
-        # test host dns
-        get host-test
     else
         # for main menu start, dont auto create args
         if [[ $is_main_start ]]; then
@@ -1442,16 +1292,6 @@ add() {
 
     fi
 
-    # install caddy
-    if [[ $is_install_caddy ]]; then
-        install_caddy
-    fi
-
-    if [[ $is_caddy && $host && ! $is_no_auto_tls && ! $is_gen ]]; then
-        shared_config_lock || { err "${shared_config_error:-无法获取公共配置锁}"; return 1; }
-        caddy_shared_lock=1
-    fi
-
     if [[ $is_main_start && ! $is_change && ! $is_gen ]]; then
         form_cancel_tip literal_zero
         echo -ne "输入节点名称 (回车自动生成 8 位名称):"
@@ -1489,12 +1329,10 @@ add() {
     local add_rc=0
     create server "$is_new_protocol" || {
         add_rc=$?
-        [[ $caddy_shared_lock ]] && shared_config_unlock
         return "$add_rc"
     }
     # show config info.
     info
-    [[ $caddy_shared_lock ]] && shared_config_unlock
     return 0
 }
 
@@ -1593,29 +1431,9 @@ get() {
             is_socks_user=$username
             is_socks_pass=$password
 
-            # extract anytls ACME domain
-            [[ $is_protocol == 'anytls' ]] && {
-                is_anytls_domain=$(jq -r '(.inbounds[0].tls.certificate_provider.domain[0] // .inbounds[0].tls.acme.domain[0]) // empty' <<<"$is_json_str" 2>/dev/null)
-            }
-
             is_config_name=$is_config_file
 
-            is_node_https_port=
-            is_tmp_https_port=
-            if [[ $is_caddy && $host ]]; then
-                is_node_https_port=$(meta_get "$is_config_file" '.caddy_https_port')
-                [[ $is_node_https_port =~ ^[1-9][0-9]*$ ]] || is_node_https_port=
-                if [[ ! $is_node_https_port && -f $is_caddy_conf/$host.conf ]]; then
-                    is_tmp_https_port=$(grep -E -o "^$host:[1-9][0-9]+" "$is_caddy_conf/$host.conf" | sed 's/.*://' | sort -u)
-                    if [[ $is_tmp_https_port && $is_tmp_https_port != *$'\n'* ]]; then
-                        is_node_https_port=$is_tmp_https_port
-                    fi
-                fi
-            fi
-            if [[ $host && ! -f $is_caddy_conf/$host.conf ]]; then
-                is_no_auto_tls=1
-            fi
-            [[ $is_client && $host ]] && port=${is_node_https_port:-$is_https_port}
+            [[ $is_client && $host ]] && port=443
             get protocol "$is_protocol-$net_type" || return $?
         fi
         return 0
@@ -1678,12 +1496,7 @@ get() {
             is_protocol=$net
             [[ ! $password ]] && password=$uuid
             is_users="users:[{password:\"$password\"}]"
-            if [[ $is_anytls_domain ]]; then
-                is_anytls_tls="tls:{enabled:true,certificate_provider:{type:\"acme\",domain:[\"$is_anytls_domain\"]}}"
-            else
-                is_anytls_tls="${is_tls_json/alpn\:\[\"h3\"\],/}"
-            fi
-            json_str="$is_users,$is_anytls_tls"
+            json_str="$is_users,${is_tls_json/alpn\:\[\"h3\"\],/}"
             ;;
         socks*)
             net=socks
@@ -1749,32 +1562,8 @@ get() {
         esac
         json_str="$is_users,$is_json_add"
         ;;
-    host-test) # test host dns record; for auto *tls required.
-        [[ $is_no_auto_tls || $is_gen || $is_dont_test_host ]] && return
-        get_ip
-        get ping
-        if [[ ! $(grep "$ip" <<<"$is_host_dns") ]]; then
-            msg "\n请将 ($(_red_bg "$host")) 解析到 ($(_red_bg "$ip"))"
-            msg "\n如果使用 Cloudflare, 在 DNS 那; 关闭 (Proxy status / 代理状态), 即是 (DNS only / 仅限 DNS)"
-            ask string y "确认域名已解析到本机公网 IP；如使用 Cloudflare，代理状态为“仅 DNS”。输入 y 继续:"
-            get ping
-            if [[ ! $(grep "$ip" <<<"$is_host_dns") ]]; then
-                _cyan "\n测试结果: $is_host_dns"
-                err "域名 ($host) 没有解析到 ($ip)"
-                return 1
-            fi
-        fi
-        ;;
     ssss | ss2022)
         ss_password_for_method "$ss_method"
-        ;;
-    ping)
-        # is_ip_type="-4"
-        # [[ $(grep ":" <<<$ip) ]] && is_ip_type="-6"
-        # is_host_dns=$(ping $host $is_ip_type -c 1 -W 2 | head -1)
-        is_dns_type="a"
-        [[ $(grep ":" <<<"$ip") ]] && is_dns_type="aaaa"
-        is_host_dns=$(_wget -qO- --header="accept: application/dns-json" "https://one.one.one.one/dns-query?name=$host&type=$is_dns_type")
         ;;
     reinstall)
         reinstall_script
@@ -1804,7 +1593,7 @@ info() {
     fi
     # is_color=$(shuf -i 41-45 -n1)
     is_color=44
-    local info_https_port=${is_node_https_port:-$is_https_port}
+    local info_https_port=443
     is_node_name=$(node_name_for_link "${is_config_file:-$is_config_name}")
     case $net in
     ws | tcp | h2 | quic | http*)
@@ -1824,7 +1613,6 @@ info() {
                 }
                 is_url="$is_protocol://$uuid@$host:$info_https_port?encryption=none&security=tls&type=$net&host=$host&path=$path#$is_node_name"
             }
-            [[ $is_caddy ]] && is_can_change+=(11)
             is_info_str=("$is_protocol" "$is_addr" "$info_https_port" "$uuid" "$net" "$host" "$path" 'tls')
         else
             is_type=none
@@ -1892,16 +1680,10 @@ info() {
         ;;
     anytls)
         is_can_change=(0 1 4 13 14 15)
-        if [[ $is_anytls_domain ]]; then
-            is_info_show=(0 1 2 10 8)
-            is_info_str=("$is_protocol" "$is_anytls_domain" "$port" "$password" tls)
-            is_url="anytls://$password@$is_anytls_domain:$port#$is_node_name"
-        else
-            is_insecure=1
-            is_info_show=(0 1 2 10 8 20)
-            is_info_str=("$is_protocol" "$is_addr" "$port" "$password" tls true)
-            is_url="anytls://$password@$is_addr:$port?insecure=1&allowInsecure=1#$is_node_name"
-        fi
+        is_insecure=1
+        is_info_show=(0 1 2 10 8 20)
+        is_info_str=("$is_protocol" "$is_addr" "$port" "$password" tls true)
+        is_url="anytls://$password@$is_addr:$port?insecure=1&allowInsecure=1#$is_node_name"
         ;;
     snell)
         if [[ $snell_version == 6 ]]; then
@@ -1990,11 +1772,8 @@ info() {
         msg "------------- Surge 配置 -------------"
         msg "\e[${is_color}m${is_surge_str}\e[0m"
     fi
-    if [[ $is_no_auto_tls ]]; then
-        msg "------------- no-auto-tls INFO -------------"
-        msg "端口(port): $port"
-        msg "路径(path): $path"
-        msg "\e[41m帮助(help)\e[0m: $(msg_ul https://github.com/ouones/one-singbox/blob/main/docs/usage.md)"
+    if [[ $host ]]; then
+        msg "外部前置：请自行维护 Caddy 与域名解析"
     fi
     footer_msg
 }
