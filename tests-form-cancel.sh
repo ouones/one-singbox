@@ -128,29 +128,26 @@ for cancel_key in 0 q; do
 done
 CASE
 
-# A busy 80/443 port asks [y/N] before installing Caddy; Enter is a cancel.
+# Busy 80/443 ports do not trigger a Caddy prompt or DNS check for *-tls nodes.
 CORE_FILE=$core_file timeout 60 bash <<'CASE' || exit 1
 source "$CORE_FILE"
 init_core_case
 is_main_start=1
 is_core_ver=1.50.0
+port=23456
 node_port_used() { printf '%s\n' "$1"; }
-get_port() { tmp_port=$((40000 + RANDOM % 1000)); }
-get() { case $1 in install-caddy) printf 'CADDY_INSTALLED\n' ;; esac; }
+get() { fail "unexpected get $1"; }
+create() { printf 'CREATED:%s:%s:%s\n' "$host" "$port" "$is_new_protocol"; }
 info() { :; }
 fail() { echo "FAIL($CORE_FILE): $*"; exit 1; }
 
-output=$(printf '\n' | add vless-ws-tls 2>&1); status=$?
-[[ $status != 0 ]] || fail "Enter at the Caddy prompt must not continue the add: $output"
-[[ $output == *'确认使用非标准端口安装 Caddy [y/N]:'* ]] || fail "Caddy prompt is not a default-cancel confirmation: $output"
-[[ $output == *'已取消安装 Caddy'* ]] || fail "Caddy cancel is not reported: $output"
-[[ $output != *'CADDY_INSTALLED'* ]] || fail "Enter at the Caddy prompt still installed Caddy: $output"
-[[ $output != *'输入域名'* ]] || fail "cancelled add still asked for the node domain: $output"
-[[ -z $(find "$is_conf_dir" -maxdepth 1 -name '*.json' -print -quit) ]] || fail "cancelled add wrote a node config"
-
-output=$(printf 'y\n' | add vless-ws-tls 2>&1)
-[[ $output == *'确认使用非标准端口安装 Caddy [y/N]:'* && $output == *'输入域名'* ]] || fail "y must continue the non-standard port install: $output"
-[[ $output != *'已取消安装 Caddy'* ]] || fail "y was treated as a cancel: $output"
+output=$(printf 'example.com\nnode\n\n' | add vless-ws-tls 2>&1); status=$?
+[[ $status == 0 ]] || fail "external-frontend add must complete with busy 80/443: $output"
+[[ $output == *'外部前置'* && $output == *'自配 Caddy'* ]] || fail "TLS add must explain the external-frontend responsibility: $output"
+[[ $output == *'输入域名'* ]] || fail "TLS add must still ask for the node domain: $output"
+[[ $output == *'CREATED:example.com:23456:VLESS-WS-TLS'* ]] || fail "TLS add did not continue after the domain: $output"
+[[ $output != *'安装 Caddy'* && $output != *'非标准端口'* && $output != *'CADDY_INSTALLED'* ]] || fail "TLS add still offers Caddy installation: $output"
+[[ $output != *'请将'* && $output != *'确认域名已解析'* ]] || fail "TLS add still runs the DNS verification prompt: $output"
 CASE
 
 # Inside a menu session a form cancel returns to the parent menu, not the patch.

@@ -188,24 +188,44 @@ out=$(printf '0\n' | run_case_env "$case_caddy" 1 2>&1) || fail "entry main menu
 [[ $(grep -c '^version$' "$case_caddy/core.log") -eq 1 ]] || fail "entry main menu must query sing-box version exactly once: $(<"$case_caddy/core.log")"
 ! grep -Fq 'list-units' "$case_caddy/sys.log" || fail "entry main menu must not run systemctl list-units: $(<"$case_caddy/sys.log")"
 
-# 2. Single source of truth: is_caddy_conf legacy 233boy & default one-singbox
+# 2. External-frontend add leaves existing Caddy directories untouched and skips DNS probing.
 case_legacy_caddy=$(setup_entry_fixture legacy-caddy 1 1)
+legacy_caddyfile_before=$(cat "$case_legacy_caddy/root/etc/caddy/Caddyfile")
 out=$(run_case_env "$case_legacy_caddy" 1 add wss legacy.example.com 11111111-1111-1111-1111-111111111111 /ws 2>&1) \
     || fail "entry add wss with legacy 233boy caddy dir failed: $out"
-[[ -s $case_legacy_caddy/root/etc/caddy/233boy/legacy.example.com.conf ]] \
-    || fail "legacy 233boy caddy conf dir was overwritten by core.sh"
-[[ ! -e $case_legacy_caddy/root/etc/caddy/conf.d/legacy.example.com.conf ]] \
-    || fail "core.sh erroneously wrote to conf.d instead of 233boy"
-grep -Fq 'ARG:--header=accept: application/dns-json' "$case_legacy_caddy/wget.log" \
-    || fail "_wget split argument with spaces: $(<"$case_legacy_caddy/wget.log")"
+legacy_node=$(find "$case_legacy_caddy/root/etc/sing-box/conf" -maxdepth 1 -name 'VMess-WS-TLS-*.json' -print -quit)
+[[ $legacy_node && $(jq -r '.inbounds[0].listen' "$legacy_node") == '127.0.0.1' ]] \
+    || fail "entry add wss did not create a loopback external-frontend node: $out"
+[[ -z $(find "$case_legacy_caddy/root/etc/caddy" -name '*.conf' -print -quit) ]] \
+    || fail "entry add wss wrote Caddy site files under legacy caddy dir: $out"
+[[ $(cat "$case_legacy_caddy/root/etc/caddy/Caddyfile") == "$legacy_caddyfile_before" ]] \
+    || fail "entry add wss modified the existing Caddyfile"
+[[ ! -s $case_legacy_caddy/wget.log ]] \
+    || fail "entry add wss ran a DNS probe: $(<"$case_legacy_caddy/wget.log")"
+! grep -Fq 'validate' "$case_legacy_caddy/caddy.log" \
+    || fail "entry add wss validated Caddy config: $(<"$case_legacy_caddy/caddy.log")"
+! grep -Fq 'restart caddy' "$case_legacy_caddy/sys.log" \
+    || fail "entry add wss restarted Caddy: $(<"$case_legacy_caddy/sys.log")"
+[[ $out == *'外部前置：请自行维护 Caddy 与域名解析'* ]] \
+    || fail "entry add wss did not show the external-frontend notice: $out"
 
 case_modern_caddy=$(setup_entry_fixture modern-caddy 1 0)
+modern_caddyfile_before=$(cat "$case_modern_caddy/root/etc/caddy/Caddyfile")
 out=$(run_case_env "$case_modern_caddy" 1 add wss modern.example.com 11111111-1111-1111-1111-111111111111 /ws 2>&1) \
     || fail "entry add wss with default one-singbox caddy dir failed: $out"
-[[ -s $case_modern_caddy/root/etc/caddy/one-singbox/modern.example.com.conf ]] \
-    || fail "default one-singbox caddy conf dir was overwritten by core.sh"
-[[ ! -e $case_modern_caddy/root/etc/caddy/conf.d/modern.example.com.conf ]] \
-    || fail "core.sh erroneously wrote to conf.d instead of one-singbox"
+modern_node=$(find "$case_modern_caddy/root/etc/sing-box/conf" -maxdepth 1 -name 'VMess-WS-TLS-*.json' -print -quit)
+[[ $modern_node && $(jq -r '.inbounds[0].listen' "$modern_node") == '127.0.0.1' ]] \
+    || fail "entry add wss did not create a loopback external-frontend node: $out"
+[[ ! -e $case_modern_caddy/root/etc/caddy/one-singbox ]] \
+    || fail "entry add wss created the one-singbox Caddy conf dir"
+[[ ! -e $case_modern_caddy/root/etc/caddy/conf.d ]] \
+    || fail "entry add wss wrote to the legacy conf.d Caddy dir"
+[[ $(cat "$case_modern_caddy/root/etc/caddy/Caddyfile") == "$modern_caddyfile_before" ]] \
+    || fail "entry add wss modified the existing Caddyfile"
+[[ ! -s $case_modern_caddy/wget.log ]] \
+    || fail "entry add wss ran a DNS probe: $(<"$case_modern_caddy/wget.log")"
+! grep -Fq 'restart caddy' "$case_modern_caddy/sys.log" \
+    || fail "entry add wss restarted Caddy: $(<"$case_modern_caddy/sys.log")"
 
 # 3. Single source of truth: err() honors is_dont_auto_exit via ddel & direct core.sh
 case_auto_exit=$(setup_entry_fixture auto-exit 0 0)

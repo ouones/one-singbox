@@ -103,7 +103,7 @@ write_sample_vmess_node() {
 EOF
 }
 
-# 1. `sb dd <node>` without Caddy must exit 0 (not bubble rc=1 from `[[ $is_del_host ]] && manage restart caddy &`)
+# 1. `sb dd <node>` without Caddy must exit 0 without restarting Caddy.
 setup_entry_fixture "dd-no-caddy"
 case1="$workdir/dd-no-caddy"
 write_sample_vmess_node "$case1/root/etc/sing-box/conf" "VMess-TCP-10001.json" 10001
