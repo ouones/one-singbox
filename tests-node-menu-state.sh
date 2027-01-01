@@ -128,6 +128,8 @@ case_dir=$(mktemp -d)
 trap 'rm -rf "$case_dir"' EXIT
 is_core_dir=$case_dir
 is_conf_dir=$case_dir/conf
+is_core_bin=/bin/true
+is_config_json=$case_dir/config.json
 mkdir -p "$is_conf_dir"
 is_config_file=existing.json
 cat >"$is_conf_dir/$is_config_file" <<'JSON'
@@ -142,7 +144,7 @@ uuid=22222222-2222-4222-8222-222222222222
 get_ip() { :; }
 node_port_used() { :; }
 sync_runtime_node_outbound_modes() { :; }
-manage() { :; }
+manage_restart_confirmed() { :; }
 port=26699
 if (create server Shadowsocks) >"$case_dir/conflict" 2>&1; then
   echo "FAIL: $CORE_FILE allowed an existing configuration's port"

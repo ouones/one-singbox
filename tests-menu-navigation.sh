@@ -740,7 +740,12 @@ uuid=123e4567-e89b-12d3-a456-426614174000
 node_port_used() { return 1; }
 get_snell_psk() { printf '0123456789ab'; }
 validate_snell() { return 0; }
-create() { is_config_name=zero-node.json; }
+# ticket 04's create workflow now owns metadata persistence; model that
+# boundary so the literal node name remains observable in this menu test.
+create() {
+    is_config_name=zero-node.json
+    meta_set "$is_config_name" node_name "$is_custom_node_name"
+}
 info() { :; }
 
 expected_protocols=(VLESS-REALITY VLESS-HTTP2-REALITY VLESS-WS-TLS VLESS-HTTP2-TLS VLESS-HTTPUpgrade-TLS Shadowsocks Trojan Trojan-WS-TLS Trojan-HTTP2-TLS Trojan-HTTPUpgrade-TLS VMess-TCP VMess-WS VMess-HTTP VMess-QUIC VMess-WS-TLS VMess-HTTP2-TLS VMess-HTTPUpgrade-TLS Snell AnyTLS TUIC Hysteria2 SOCKS5)

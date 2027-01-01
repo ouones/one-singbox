@@ -258,6 +258,15 @@ WGET
   cat >"$bin/systemctl" <<'SYSTEMCTL'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$QRCODE_TEST_SERVICE_LOG"
+case $1 in
+  is-active)
+    [[ $2 == --quiet ]] || printf 'active\n'
+    ;;
+  show)
+    [[ $* == *'LoadState'* ]] && printf 'not-found\n'
+    [[ $* == *'MainPID'* ]] && printf '4321\n'
+    ;;
+esac
 exit 0
 SYSTEMCTL
   cat >"$bin/timedatectl" <<'NOOP'
@@ -395,6 +404,15 @@ WGET
   cat >"$qrcode_test_bin/systemctl" <<'SYSTEMCTL'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$QRCODE_TEST_SERVICE_LOG"
+case $1 in
+  is-active)
+    [[ $2 == --quiet ]] || printf 'active\n'
+    ;;
+  show)
+    [[ $* == *'LoadState'* ]] && printf 'not-found\n'
+    [[ $* == *'MainPID'* ]] && printf '4321\n'
+    ;;
+esac
 exit 0
 SYSTEMCTL
   chmod +x "$qrcode_test_bin/systemctl"

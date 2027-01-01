@@ -66,8 +66,8 @@ generate)
     if [[ $2 == reality-keypair ]]; then
         printf 'Private key: priv\nPublic key: pub\n'
     elif [[ $2 == tls-keypair ]]; then
-        printf '-----BEGIN PRIVATE KEY-----\nfake\n-----END PRIVATE KEY-----\n'
-        printf '-----BEGIN CERTIFICATE-----\nfake\n-----END CERTIFICATE-----\n'
+        printf '%s\n' '-----BEGIN PRIVATE KEY-----' fake '-----END PRIVATE KEY-----'
+        printf '%s\n' '-----BEGIN CERTIFICATE-----' fake '-----END CERTIFICATE-----'
     fi
     ;;
 check) exit 0 ;;
@@ -80,7 +80,14 @@ exit 0
 FAKE_APT
 cat >"$workdir/bin/systemctl" <<'FAKE_SYS'
 #!/usr/bin/env bash
-[[ $1 == is-active ]] && printf 'active\n'
+case $1 in
+is-active)
+    printf 'active\n'
+    ;;
+show)
+    [[ $* == *MainPID* ]] && printf '12345\n'
+    ;;
+esac
 exit 0
 FAKE_SYS
 cat >"$workdir/bin/ss" <<'FAKE_SS'
