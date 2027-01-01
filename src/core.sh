@@ -214,7 +214,7 @@ change_labels=(
     "更改目标端口"
     "更改密钥"
     "更改 SNI"
-    ""
+    "更改备注"
     "更改用户名"
     "更改节点名称"
     "更改节点出站方式"
@@ -224,7 +224,6 @@ change_labels=(
     "更改 Snell 版本"
     "更改 Snell 混淆模式"
     "更改 Snell 运行模式"
-    "更改备注"
 )
 # shuf fallback for systems without shuf (e.g., Alpine BusyBox)
 if ! type -P shuf &>/dev/null; then
@@ -604,17 +603,15 @@ manage() {
 # Transactional node lifecycle operations use manage_restart_confirmed (src/route.sh) instead.
 manage_restart_checked() {
     local context=${1:-}
-    local service_name=${is_core_name:-sing-box} unit_name=${is_core:-sing-box}
+    local service_name=${is_core_name:-sing-box}
     local log_hint='请查看服务日志'
     if manage restart; then
         return 0
     fi
     if [[ $is_systemd ]]; then
-        log_hint="查看服务日志：journalctl -u ${unit_name}.service -n 100 --no-pager"
-    elif [[ $is_openrc && $unit_name == "${is_core:-sing-box}" ]]; then
-        log_hint="查看服务错误日志：tail -n 100 ${is_log_dir:-/var/log/${is_core:-sing-box}}/error.log"
+        log_hint="查看服务日志：journalctl -u ${is_core:-sing-box}.service -n 100 --no-pager"
     elif [[ $is_openrc ]]; then
-        log_hint='请查看 OpenRC 服务日志（logread，或 /var/log/messages）'
+        log_hint="查看服务错误日志：tail -n 100 ${is_log_dir:-/var/log/${is_core:-sing-box}}/error.log"
     fi
     if [[ $context ]]; then
         err "${context}，但 ${service_name} 服务重启失败，请检查服务状态（${log_hint}）。"
@@ -625,7 +622,7 @@ manage_restart_checked() {
 }
 
 service_action_result() {
-    local action=$1 service=$is_core action_label expected_state action_status service_state service_status_text service_label service_status_color
+    local action=$1 action_label expected_state action_status service_state service_status_text service_status_color
     case $action in
         start) action_label=启动; expected_state=running ;;
         stop) action_label=停止; expected_state=stopped ;;
@@ -639,15 +636,8 @@ service_action_result() {
         action_status=$?
     fi
 
-    if [[ $service == "$is_core" ]]; then
-        core_status_read
-        service_state=$is_core_state
-    else
-        service_status_read "$service"
-        service_state=$is_service_state
-    fi
-    service_label=$service
-    [[ $service == "$is_core" ]] && service_label=$is_core_name
+    core_status_read
+    service_state=$is_core_state
     case $service_state in
         running) service_status_text='运行中'; service_status_color=$(_green "$service_status_text") ;;
         stopped) service_status_text='已停止'; service_status_color=$(_red "$service_status_text") ;;
@@ -656,21 +646,19 @@ service_action_result() {
     esac
 
     if [[ $service_state == unknown ]]; then
-        msg "无法确认 ${service_label} 当前状态（$service_status_color）；未报告${action_label}成功。"
+        msg "无法确认 ${is_core_name} 当前状态（$service_status_color）；未报告${action_label}成功。"
     elif [[ $service_state == "$expected_state" && $action_status == 0 ]]; then
-        msg "${action_label}服务成功：已确认 ${service_label} 当前状态为$service_status_color。"
+        msg "${action_label}服务成功：已确认 ${is_core_name} 当前状态为$service_status_color。"
         return 0
     elif [[ $service_state == "$expected_state" ]]; then
-        msg "${action_label}服务命令返回失败，但已确认 ${service_label} 当前状态为$service_status_color。"
+        msg "${action_label}服务命令返回失败，但已确认 ${is_core_name} 当前状态为$service_status_color。"
     else
-        msg "${action_label}服务未达到目标状态：${service_label} 当前状态为$service_status_color。"
+        msg "${action_label}服务未达到目标状态：${is_core_name} 当前状态为$service_status_color。"
     fi
     if [[ $is_systemd ]]; then
-        msg "查看服务日志：journalctl -u ${service}.service -n 100 --no-pager"
-    elif [[ $is_openrc && $service == "$is_core" ]]; then
-        msg "查看服务错误日志：tail -n 100 ${is_log_dir:-/var/log/$is_core}/error.log"
+        msg "查看服务日志：journalctl -u ${is_core}.service -n 100 --no-pager"
     elif [[ $is_openrc ]]; then
-        msg "请查看 OpenRC 服务日志（logread，或 /var/log/messages）。"
+        msg "查看服务错误日志：tail -n 100 ${is_log_dir:-/var/log/$is_core}/error.log"
     else
         msg "请从服务管理菜单选择“查看日志”，检查服务运行日志。"
     fi

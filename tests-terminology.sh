@@ -2,14 +2,36 @@
 set -uo pipefail
 
 repo_root=$(cd "$(dirname "$0")" && pwd)
-
-fail() {
-    echo "FAIL: $*" >&2
-    exit 1
-}
+. "$(dirname "$0")/tests-common.sh"
 
 layout_dir=$(mktemp -d)
 trap 'rm -rf "$layout_dir"' EXIT
+
+# Builds an isolated entry fixture for high-level sing-box.sh assertions.
+setup_cli_fixture() {
+    local case_dir=$1
+    local root="$case_dir/root"
+    local entry="$root/etc/sing-box/sh/sing-box.sh"
+    setup_entry_install "$repo_root" "$root" "$case_dir/bin"
+    cat >"$root/etc/sing-box/bin/sing-box" <<'FAKE_CORE'
+#!/usr/bin/env bash
+[[ $1 == version ]] && printf 'sing-box version 1.14.4\n'
+exit 0
+FAKE_CORE
+    cat >"$case_dir/bin/apt-get" <<'FAKE_APT'
+#!/usr/bin/env bash
+exit 0
+FAKE_APT
+    cat >"$case_dir/bin/systemctl" <<'FAKE_SYS'
+#!/usr/bin/env bash
+[[ $1 == is-active ]] && printf 'active\n'
+exit 0
+FAKE_SYS
+    chmod +x "$root/etc/sing-box/bin/sing-box" "$case_dir/bin/apt-get" "$case_dir/bin/systemctl"
+    touch "$root/etc/sing-box/qrcode-dependency-checked" "$root/etc/sing-box/bin/tls.cer" "$root/etc/sing-box/bin/tls.key"
+    printf '200\n' >"$root/etc/sing-box/log-limit-mb"
+    printf '%s\n' "$entry"
+}
 
 # Repository layout: only src/core.sh may remain as the management script source.
 if git -C "$repo_root" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
@@ -85,21 +107,8 @@ if legacy=$(grep -n '端口中转' "$technical_doc"); then
     fail "technical document still contains the deprecated term: $legacy"
 fi
 
-help_output=$(
-    cd "$repo_root" || exit 1
-    is_script_name=one-singbox
-    is_sh_ver=test
-    is_core=sb
-    is_core_name=sing-box
-    is_sh_repo=ouones/one-singbox
-    is_core_bin=sb
-    msg() { printf '%b\n' "$*"; }
-    msg_ul() { printf '%s' "$*"; }
-    warn() { printf 'WARN: %s\n' "$*"; }
-    source src/help.sh
-    set +u
-    show_help ''
-)
+help_entry=$(setup_cli_fixture "$layout_dir/help-case")
+help_output=$(PATH="$layout_dir/help-case/bin:$PATH" bash "$help_entry" help 2>&1) || fail "entry help failed: $help_output"
 [[ $help_output == *'relay add [local-port] [remote-addr] [remote-port] [note]'* ]] || fail 'help is missing the relay add syntax'
 [[ $help_output == *'relay list'* && $help_output == *'relay info [local-port]'* && $help_output == *'relay note [local-port] [备注内容 | --clear]'* && $help_output == *'relay delete [local-port]'* ]] || fail 'help is missing a relay subcommand'
 [[ $help_output == *'端口转发'* ]] || fail 'help does not use 端口转发'
@@ -110,17 +119,9 @@ done
 [[ $help_output == *'u, update [core | sh] [ver]'* ]] || fail 'help is missing the remaining update syntax'
 [[ $help_output == *'start, stop, restart'* ]] || fail 'help is missing the remaining service commands'
 
-about_output=$(
-    cd "$repo_root" || exit 1
-    is_sh_ver=test
-    is_core_ver=1.14.4
-    is_sh_repo=ouones/one-singbox
-    is_core_repo=SagerNet/sing-box
-    msg() { printf '%b\n' "$*"; }
-    msg_ul() { printf '%s' "$*"; }
-    source src/help.sh
-    about
-)
+about_entry=$(setup_cli_fixture "$layout_dir/about-case")
+about_output=$(printf '7\n\n0\n' | PATH="$layout_dir/about-case/bin:$PATH" bash "$about_entry" 2>&1) \
+    || fail "entry about failed: $about_output"
 [[ $about_output == *'sing-box 内核版本: 1.14.4'* ]] || fail "about page is missing the sing-box version: $about_output"
 [[ $about_output != *'Caddy'* && $about_output != *'caddy'* ]] || fail "about page still mentions Caddy: $about_output"
 
@@ -128,11 +129,7 @@ run_cli_case() {
     local repo_dir=$1
     REPO_ROOT="$repo_dir" bash <<'CASE' || exit 1
 set -uo pipefail
-
-fail() {
-    echo "FAIL(entry): $*" >&2
-    exit 1
-}
+. "$REPO_ROOT/tests-common.sh"
 
 case_dir=$(mktemp -d)
 trap 'rm -rf "$case_dir"' EXIT
@@ -140,17 +137,7 @@ root="$case_dir/root"
 sh_dir="$root/etc/sing-box/sh"
 entry="$sh_dir/sing-box.sh"
 
-mkdir -p "$sh_dir/src" "$root/etc/sing-box/bin" "$root/etc/sing-box/conf/.quan-meta" \
-    "$root/usr/local/bin" "$root/var/log/sing-box" "$case_dir/bin"
-cp -R "$REPO_ROOT/src/." "$sh_dir/src/"
-cp "$REPO_ROOT/sing-box.sh" "$entry"
-sed -i "s|^\. /etc/sing-box/sh/src/init.sh$|. $sh_dir/src/init.sh|" "$entry"
-sed -i \
-    -e "s|^is_core_dir=/etc/|is_core_dir=$root/etc/|" \
-    -e "s|^is_log_dir=/var/log/|is_log_dir=$root/var/log/|" \
-    -e "s|^is_sh_bin=/usr/local/bin/|is_sh_bin=$root/usr/local/bin/|" \
-    "$sh_dir/src/init.sh"
-chmod +x "$entry"
+setup_entry_install "$REPO_ROOT" "$root" "$case_dir/bin"
 
 cat >"$root/etc/sing-box/bin/sing-box" <<'FAKE_CORE'
 #!/usr/bin/env bash

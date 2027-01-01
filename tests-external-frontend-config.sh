@@ -7,6 +7,7 @@ init_test_env
 # External-frontend h2 nodes never write or restart Caddy; share links stay on 443.
 CORE_FILE="$repo_root/src/core.sh" REPO_ROOT="$repo_root" CASE_DIR="$workdir/h2" bash <<'CASE' || exit 1
 set -o pipefail
+. "$REPO_ROOT/tests-common.sh"
 fail() { echo "FAIL(h2): $*" >&2; exit 1; }
 source "$CORE_FILE"
 is_core_dir=$CASE_DIR/core
@@ -24,25 +25,27 @@ cat >"$is_core_bin" <<'FAKE'
 exit 0
 FAKE
 chmod +x "$is_core_bin"
+install_fake_caddy "$CASE_DIR/bin" "$CASE_DIR/caddy.log"
+export PATH="$CASE_DIR/bin:$PATH"
+: >"$CASE_DIR/caddy.log"
+: >"$CASE_DIR/manage.log"
+: >"$CASE_DIR/sys.log"
 manage() { printf '%s\n' "$*" >>"$CASE_DIR/manage.log"; }
-systemctl() { case $1 in is-active) : ;; show) echo 1234 ;; esac; }
+systemctl() {
+    printf '%s\n' "$*" >>"$CASE_DIR/sys.log"
+    case $1 in is-active) : ;; show) echo 1234 ;; esac
+}
 sleep() { :; }
 node_port_used() { :; }
 get_port() { tmp_port=44444; }
 is_sh_dir=$REPO_ROOT
-caddy_dir=$CASE_DIR/caddy
-caddyfile=$caddy_dir/Caddyfile
-caddy_conf=$caddy_dir/conf.d
-mkdir -p "$caddy_dir"
-printf '# user caddy\n' >"$caddyfile"
-: >"$CASE_DIR/manage.log"
 
 main add h2 h2.example 44444444-4444-4444-4444-444444444444 /h2p >/dev/null 2>&1 || fail 'h2 node add failed'
 node=$is_conf_dir/VMess-HTTP2-TLS-44444.json
 jq -e '.inbounds[0].listen == "127.0.0.1" and .inbounds[0].listen_port == 44444 and .inbounds[0].tls.enabled == true and .inbounds[0].transport.type == "http" and .inbounds[0].transport.path == "/h2p" and .inbounds[0].transport.headers.host == "h2.example"' "$node" >/dev/null || fail 'h2 node must listen on loopback with TLS enabled'
-[[ ! -e $caddy_conf ]] || fail 'h2 add created a Caddy config directory'
-[[ $(cat "$caddyfile") == '# user caddy' ]] || fail 'h2 add modified the Caddyfile'
-! grep -Fq 'restart caddy' "$CASE_DIR/manage.log" || fail 'h2 add restarted Caddy'
+[[ ! -s $CASE_DIR/caddy.log ]] || fail "h2 add invoked Caddy: $(<"$CASE_DIR/caddy.log")"
+! grep -Fiq caddy "$CASE_DIR/manage.log" || fail 'h2 add issued a Caddy service action'
+! grep -Fiq caddy "$CASE_DIR/sys.log" || fail 'h2 add queried a Caddy service'
 info_out=$(main info VMess-HTTP2-TLS-44444.json 2>&1) || fail 'h2 info failed'
 [[ $info_out == *'外部前置：请自行维护 Caddy 与域名解析'* ]] || fail "h2 info missing external-frontend notice: $info_out"
 vmess_url=$(sed -n 's/.*\(vmess:\/\/[A-Za-z0-9=]*\).*/\1/p' <<<"$info_out" | head -n1)

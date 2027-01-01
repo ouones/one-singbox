@@ -6,6 +6,9 @@
 # (configuration transactions, menu adapters, and node helpers) remain injected
 # through the existing shell functions and globals.
 
+# ADR 0005: 外部前置域名节点的分享链接固定使用 443 端口。
+is_external_frontend_port=${is_external_frontend_port:-443}
+
 # Protocol-specific form selectors stay with the node workflow so both the
 # command-line and menu paths share the same defaults and cancel semantics.
 select_ss_method() {
@@ -415,7 +418,7 @@ change() {
             is_change_id=20
             ;;
         note)
-            is_change_id=21
+            is_change_id=11
             ;;
         *)
             [[ $is_try_change ]] && return
@@ -465,7 +468,7 @@ change() {
             if [[ ! $is_change_id ]]; then
                 local -a change_menu_ids=() change_menu_labels=()
                 local change_candidate change_menu_order
-                change_menu_order=(21 13 14 15 16 1 2 3 10 9 5 4 6 17 18 19 20 12 7 8 11 0)
+                change_menu_order=(11 13 14 15 16 1 2 3 10 9 5 4 6 17 18 19 20 12 7 8 0)
                 for change_candidate in "${change_menu_order[@]}"; do
                     for v in "${is_can_change[@]}"; do
                         [[ $v == "$change_candidate" ]] || continue
@@ -867,7 +870,7 @@ change() {
                 # view current share link
                 url_qr url
                 ;;
-            21)
+            11)
                 # note
                 note_apply_cli "$is_config_file" "${@:3}" || return $?
                 info
@@ -1433,7 +1436,7 @@ get() {
 
             is_config_name=$is_config_file
 
-            [[ $is_client && $host ]] && port=443
+            [[ $is_client && $host ]] && port=$is_external_frontend_port
             get protocol "$is_protocol-$net_type" || return $?
         fi
         return 0
@@ -1593,7 +1596,7 @@ info() {
     fi
     # is_color=$(shuf -i 41-45 -n1)
     is_color=44
-    local info_https_port=443
+    local info_https_port=$is_external_frontend_port
     is_node_name=$(node_name_for_link "${is_config_file:-$is_config_name}")
     case $net in
     ws | tcp | h2 | quic | http*)
@@ -1607,7 +1610,6 @@ info() {
             } || {
                 [[ $is_protocol == "trojan" ]] && {
                     uuid=$password
-                    # is_info_str=($is_protocol $is_addr $is_https_port $password $net $host $path 'tls')
                     is_can_change=(0 1 2 3 4 13 14 15 16)
                     is_info_show=(0 1 2 10 4 6 7 8)
                 }
@@ -1724,7 +1726,7 @@ info() {
         is_url="socks://$(echo -n "${is_socks_user}:${is_socks_pass}" | base64 -w 0)@${is_addr}:${port}#$is_node_name"
         ;;
     esac
-    is_can_change+=(21)
+    is_can_change+=(11)
     local info_cfg=${is_config_file:-$is_config_name}
     local info_outbound_display info_note
     info_outbound_display=$(current_outbound_mode_display "$info_cfg")

@@ -32,6 +32,18 @@ setup_entry_install() {
     chmod +x "$entry"
 }
 
+# Installs a fake `caddy` executable that records invocations to the given log.
+install_fake_caddy() {
+    local bin_dir=$1 log_file=$2
+    mkdir -p "$bin_dir"
+    cat >"$bin_dir/caddy" <<FAKE
+#!/usr/bin/env bash
+printf '%s\\n' "\$*" >>"$log_file"
+printf 'v2.7.6\\n'
+FAKE
+    chmod +x "$bin_dir/caddy"
+}
+
 # Standard fixture preamble for inline CASE scripts that source src/core.sh.
 init_core_case() {
     case_dir=$(mktemp -d)
