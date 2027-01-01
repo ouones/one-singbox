@@ -26,8 +26,6 @@ is_core_dir=$case_dir/core
 is_conf_dir=$case_dir/conf
 is_log_dir=$case_dir/log
 is_sh_dir=$case_dir/apps
-is_caddy_dir=$case_dir/caddy
-is_caddy_bin=$case_dir/bin/caddy
 is_config_json=$case_dir/core/config.json
 is_core_bin=$case_dir/bin/sing-box
 mkdir -p "$is_conf_dir/.quan-meta" "$is_core_dir" "$is_log_dir" "$is_sh_dir/core" "$is_sh_dir/log" "$case_dir/bin"
@@ -131,7 +129,6 @@ manage() {
 log_limit_remove() {
     printf 'removed\n' >"$case_dir/logs-removed"
 }
-is_caddy=
 is_core=sing-box
 is_systemd=
 is_openrc=
@@ -224,7 +221,6 @@ system-impact-dns)
     system_tools_menu
     ;;
 system-impact-update)
-    is_caddy=1
     update_menu
     ;;
 system-impact-stop)
@@ -511,7 +507,7 @@ def verify(core_file):
     proc, status = run_case(
         "uninstall-confirm",
         core_file,
-        ["UNINSTALL_CONFIRM_INPUT", "sing-box 程序、服务和配置", "Caddy 未安装", b"\x03", "已取消当前操作", b"\n", "UNINSTALL_RETURNED"],
+        ["UNINSTALL_CONFIRM_INPUT", "sing-box 程序、服务和配置", b"\x03", "已取消当前操作", b"\n", "UNINSTALL_RETURNED"],
     )
     if status != 0:
         raise AssertionError(f"uninstall-confirm: process did not return normally (status {status})\n{proc.text()}")

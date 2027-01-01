@@ -28,9 +28,20 @@ setup_entry_install() {
         -e "s|^is_core_dir=/etc/|is_core_dir=$root/etc/|" \
         -e "s|^is_log_dir=/var/log/|is_log_dir=$root/var/log/|" \
         -e "s|^is_sh_bin=/usr/local/bin/|is_sh_bin=$root/usr/local/bin/|" \
-        -e "s|^is_caddy_dir=/etc/caddy$|is_caddy_dir=$root/etc/caddy|" \
         "$sh_dir/src/init.sh"
     chmod +x "$entry"
+}
+
+# Installs a fake `caddy` executable that records invocations to the given log.
+install_fake_caddy() {
+    local bin_dir=$1 log_file=$2
+    mkdir -p "$bin_dir"
+    cat >"$bin_dir/caddy" <<FAKE
+#!/usr/bin/env bash
+printf '%s\\n' "\$*" >>"$log_file"
+printf 'v2.7.6\\n'
+FAKE
+    chmod +x "$bin_dir/caddy"
 }
 
 # Standard fixture preamble for inline CASE scripts that source src/core.sh.

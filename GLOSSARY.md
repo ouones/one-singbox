@@ -19,6 +19,10 @@ _Avoid_：用 sing-box 内核、内核脚本指代本概念
 将本机监听端口上的 TCP/UDP 流量转发到固定目标地址和端口的用户功能。
 _Avoid_：端口中转（用户可见文案中）
 
+**外部前置 (external-frontend)**：
+由用户自行配置并维护的反向代理或 TLS 终止层（如 Caddy），将域名请求转发到仅监听 `127.0.0.1` 的代理节点；one-singbox 只生成节点与分享信息，不管理前置程序、证书、配置与域名解析。
+_Avoid_：自动 TLS、Caddy 托管、no-auto-tls
+
 **sb**：
 one-singbox 的快捷命令入口，也是 README 操作示例优先采用的命令名。安装脚本将 `/usr/local/bin/sb` 和 `/usr/local/bin/sing-box` 链接到同一管理脚本入口。
 

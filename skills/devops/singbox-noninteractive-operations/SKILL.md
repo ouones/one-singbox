@@ -100,8 +100,9 @@ that form as a blocking follow operation.
    wget, tar, jq, systemd/OpenRC, DNS, GitHub reachability, and port conflicts.
    The criterion is a selected deployment path with its blocker evidence recorded.
 3. **Inspect existing state.** Check for an existing one-singbox installation,
-   nodes, relays, Caddy, and service state. Never overwrite an existing install
-   without an explicit reinstall or migration request.
+   nodes, relays, any user-managed reverse proxy (e.g. Caddy), and service
+   state. Never overwrite an existing install without an explicit reinstall or
+   migration request.
 4. **Deploy and verify.** Install through the standard script when possible;
    otherwise use the documented offline/IPv6-only or Alpine/OpenRC path. Verify
    the wrapper version, service state, configuration directory, and a valid
@@ -137,9 +138,10 @@ that form as a blocking follow operation.
   bounded helper instead.
 - One-singbox write operations can restart sing-box automatically. Report that
   side effect and verify the service afterward.
-- TLS creation can still prompt when a domain is missing or automatic TLS finds a
-  port conflict; do not call that path non-interactive unless all conditions are
-  satisfied.
+- `*-tls` creation still requires a domain and prompts when it is missing; the
+  node is an external-frontend target (listens on 127.0.0.1, share link uses
+  port 443) and the user manages Caddy and DNS. Do not call that path
+  non-interactive unless the domain is supplied.
 - Alpine/OpenRC and IPv6-only hosts may need a separate download and service path;
   do not force a Debian/systemd assumption.
 - Do not print passwords, UUIDs, PSKs, private keys, or complete share URLs in an

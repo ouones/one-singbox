@@ -54,7 +54,6 @@ sed -i \
     -e "s|^is_core_dir=/etc/|is_core_dir=$root/etc/|" \
     -e "s|^is_log_dir=/var/log/|is_log_dir=$root/var/log/|" \
     -e "s|^is_sh_bin=/usr/local/bin/|is_sh_bin=$root/usr/local/bin/|" \
-    -e "s|^is_caddy_dir=/etc/caddy$|is_caddy_dir=$root/etc/caddy|" \
     "$sh_dir/src/init.sh"
 chmod +x "$entry"
 
@@ -166,12 +165,11 @@ main gen reality 10002 11111111-1111-4111-8111-111111111111 www.amazon.com >/dev
 [[ $is_private_key == priv123 && $is_public_key == pub123 ]] || { echo "main gen reality failed" >&2; exit 34; }
 [[ $is_tmp_pbk == sentinel_pbk ]] || { echo "main gen reality leaked is_tmp_pbk" >&2; exit 35; }
 
-main no-auto-tls >/dev/null 2>&1 || true
-is_no_auto_tls=1
 main gen vh2 example.com 11111111-1111-4111-8111-111111111111 /h2 >/dev/null || exit 36
-is_no_auto_tls=
 [[ $tag == sentinel_tag ]] || { echo "main gen vh2 leaked tag=$tag" >&2; exit 37; }
 
+# Each CLI invocation is a fresh process in production; reset gen mode for the next call.
+unset is_gen
 main url ss-10001.json >/dev/null || exit 38
 [[ $is_url == ss://* ]] || { echo "main url failed" >&2; exit 38; }
 [[ $i == sentinel_i && $a == sentinel_a && $tt == sentinel_tt && $is_node_name == sentinel_name ]] || {

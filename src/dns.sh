@@ -112,7 +112,7 @@ dns_set() {
     fi
     rm -f "$candidate_config"
     [[ $config_locked ]] && shared_config_unlock
-    manage_restart_checked "" "DNS 配置已更新" || return 1
+    manage_restart_checked "DNS 配置已更新" || return 1
     msg "\n已更新 DNS 为: $(_green "$is_dns_use_bak")\n"
 }
 dns_set_server() {

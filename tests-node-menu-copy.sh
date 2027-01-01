@@ -34,8 +34,10 @@ tls-node
 INPUT
 tls_output=$(cat "$case_dir/tls-output")
 [[ $tls_output == *'选择协议:'* ]] || fail "protocol choice uses the short prompt: $tls_output"
+[[ $tls_output == *'外部前置'* && $tls_output == *'自配 Caddy'* ]] || fail "TLS add explains the external-frontend responsibility: $tls_output"
 [[ $tls_output == *'输入域名 (需解析到本机公网 IP):'* ]] || fail "TLS add explains the domain requirement: $tls_output"
 [[ $tls_output != *'请输入域名'* ]] || fail "TLS add drops the old domain prompt prefix: $tls_output"
+[[ $tls_output != *'安装 Caddy'* && $tls_output != *'非标准端口'* ]] || fail "TLS add no longer offers Caddy installation: $tls_output"
 [[ $tls_output == *'输入节点名称 (回车自动生成 8 位名称):'* ]] || fail "node name explains automatic generation: $tls_output"
 [[ $tls_output != *'请输入节点名称'* ]] || fail "node name drops the old prompt prefix: $tls_output"
 
@@ -77,16 +79,16 @@ ss_output=$(cat "$case_dir/ss-output")
 [[ $ss_output != *'请输入密码'* ]] || fail "Shadowsocks add drops the old password prompt prefix: $ss_output"
 
 is_can_change=({0..20})
-is_tmp_list=(协议 监听端口 域名 路径 密码 UUID 加密方式 目标地址 目标端口 密钥 SNI 反向代理域名 用户名 节点名称 出口方式 分享地址 查看分享链接 PSK 'Snell 版本' 混淆模式 运行模式)
+change_menu_labels=(更换协议 更改监听端口 更改域名 更改路径 更改密码 '更改 UUID' 更改加密方式 更改目标地址 更改目标端口 更改密钥 '更改 SNI' 更改备注 更改用户名 更改节点名称 更改节点出站方式 更改分享地址 查看分享链接 '更改 PSK' '更改 Snell 版本' '更改 Snell 混淆模式' '更改 Snell 运行模式')
+is_tmp_list=("${change_menu_labels[@]}")
 menu_select parent is_change_str $'\n请选择更改:\n' "${is_tmp_list[@]}" <<<15 >"$case_dir/change-output" 2>&1
 change_output=$(cat "$case_dir/change-output")
-for item in 协议 监听端口 域名 路径 密码 UUID 加密方式 目标地址 目标端口 密钥 SNI 反向代理域名 用户名 节点名称 出口方式 分享地址 查看分享链接 PSK 'Snell 版本' 混淆模式 运行模式; do
+for item in "${change_menu_labels[@]}"; do
     [[ $change_output == *"$item"* ]] || fail "change menu shows $item: $change_output"
 done
-[[ $change_output == *'选择: 出口方式'* ]] || fail "change choice remains mapped to outbound mode: $change_output"
+[[ $change_output == *'选择: 更改节点出站方式'* ]] || fail "change choice remains mapped to outbound mode: $change_output"
 [[ ${is_can_change[$REPLY - 1]} == 14 ]] || fail "outbound mode keeps its existing selection index: $REPLY"
 
-change_menu_labels=(协议 监听端口 域名 路径 密码 UUID 加密方式 目标地址 目标端口 密钥 SNI 反向代理域名 用户名 节点名称 出口方式 分享地址 查看分享链接 PSK 'Snell 版本' 混淆模式 运行模式)
 for index in "${!change_menu_labels[@]}"; do
     is_can_change=($index)
     is_tmp_list=("${change_menu_labels[$index]}")
@@ -112,8 +114,8 @@ fail() { echo "FAIL($CORE_FILE): $*"; exit 1; }
 _green() { printf '%b\n' "$*"; }
 info() { exit 0; }
 
-change_aliases=(new port host path pass uuid method door_addr door_port key sni web name outbound entry link psk version obfs mode)
-quick_labels=('更换协议' '更改监听端口' '更改域名' '更改路径' '更改密码' '更改 UUID' '更改加密方式' '更改目标地址' '更改目标端口' '更改密钥' '更改 SNI' '更改反向代理域名' '更改节点名称' '更改节点出站方式' '更改分享地址' '查看分享链接' '更改 PSK' '更改 Snell 版本' '更改 Snell 混淆模式' '更改 Snell 运行模式')
+change_aliases=(new port host path pass uuid method door_addr door_port key sni name outbound entry link psk version obfs mode)
+quick_labels=('更换协议' '更改监听端口' '更改域名' '更改路径' '更改密码' '更改 UUID' '更改加密方式' '更改目标地址' '更改目标端口' '更改密钥' '更改 SNI' '更改节点名称' '更改节点出站方式' '更改分享地址' '查看分享链接' '更改 PSK' '更改 Snell 版本' '更改 Snell 混淆模式' '更改 Snell 运行模式')
 for index in "${!change_aliases[@]}"; do
     quick_output=$(change node.json "${change_aliases[$index]}" 2>&1)
     [[ $quick_output == *"快速执行: ${quick_labels[$index]}"* ]] || fail "CLI ${change_aliases[$index]} keeps its quick-action label: $quick_output"

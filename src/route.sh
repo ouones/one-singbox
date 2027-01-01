@@ -131,7 +131,7 @@ block_cn_enable() {
         err "同步运行时路由配置失败: ${runtime_sync_error:-未知错误}"
         return 1
     }
-    manage_restart_checked "" "屏蔽回国流量配置已更新" || return 1
+    manage_restart_checked "屏蔽回国流量配置已更新" || return 1
 }
 
 block_cn_disable() {
@@ -141,7 +141,7 @@ block_cn_disable() {
         err "同步运行时路由配置失败: ${runtime_sync_error:-未知错误}"
         return 1
     }
-    manage_restart_checked "" "屏蔽回国流量配置已更新" || return 1
+    manage_restart_checked "屏蔽回国流量配置已更新" || return 1
 }
 
 block_cn_toggle() {

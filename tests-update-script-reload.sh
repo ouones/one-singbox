@@ -135,10 +135,6 @@ run_update_restart_failure() {
             }
             . "$is_sh_dir/src/$1"
         }
-        if [[ $target == caddy ]]; then
-            is_caddy=1
-            is_caddy_ver=v2.7.6
-        fi
         migrate_runtime_config() { return 0; }
         export FAIL_SYSTEMCTL=1
         update "$target" "$version"
@@ -154,7 +150,6 @@ run_update_restart_failure() {
 }
 
 run_update_restart_failure core v1.15.0 "$case_dir/core-restart-failure.out" "$is_core"
-run_update_restart_failure caddy v2.8.0 "$case_dir/caddy-restart-failure.out" caddy
 
 # An older target script without __post-update must be rejected before it replaces installed files.
 repo_root=${CORE_FILE%/core.sh}
@@ -341,10 +336,6 @@ version) printf 'sing-box version 1.14.4\n' ;;
 *) exit 0 ;;
 esac
 FAKE_CORE
-    cat >"$case_dir/bin/caddy" <<'FAKE_CADDY'
-#!/usr/bin/env bash
-printf 'v2.7.6\n'
-FAKE_CADDY
     cat >"$case_dir/bin/systemctl" <<'FAKE_SYSTEMCTL'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$ENTRY_SERVICE_LOG"
@@ -356,7 +347,7 @@ is-active)
 esac
 exit 0
 FAKE_SYSTEMCTL
-    chmod +x "$root/etc/sing-box/bin/sing-box" "$case_dir/bin/caddy" "$case_dir/bin/systemctl" "$entry"
+    chmod +x "$root/etc/sing-box/bin/sing-box" "$case_dir/bin/systemctl" "$entry"
 
     case $scenario in
     success)

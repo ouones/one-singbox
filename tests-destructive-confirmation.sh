@@ -27,10 +27,6 @@ exit 0
 FAKE_APT
     cat >"$case_dir/bin/systemctl" <<'FAKE_SYS'
 #!/usr/bin/env bash
-if [[ $1 == show && $* == *caddy.service* ]]; then
-    printf 'not-found\n'
-    exit 0
-fi
 if [[ $1 == is-active ]]; then
     [[ $2 == --quiet ]] || printf 'active\n'
     exit 0
@@ -94,7 +90,6 @@ JSON
                 is_sh_bin="$1/bin/sb"
                 is_config_json="$1/core/config.json"
                 is_core_bin="$1/core/bin/sing-box"
-                is_caddy_dir="$1/caddy"
                 is_core_ver=1.14.4
                 is_sh_ver=test
                 source "$1/sh/src/core.sh"
@@ -134,7 +129,6 @@ run_relay_delete_confirmation_matrix() {
                 is_sh_bin="$1/bin/sb"
                 is_config_json="$1/core/config.json"
                 is_core_bin="$1/core/bin/sing-box"
-                is_caddy_dir="$1/caddy"
                 is_core_ver=1.14.4
                 is_sh_ver=test
                 source "$1/sh/src/core.sh"
@@ -177,12 +171,9 @@ run_uninstall_confirmation_matrix() {
                 is_sh_bin="$CASE_DIR/install/sing-box"
                 is_config_json="$CASE_DIR/core/config.json"
                 is_core_bin="$CASE_DIR/core/bin/sing-box"
-                is_caddy_dir="$CASE_DIR/install/caddy"
                 is_core_ver=1.14.4
                 is_sh_ver=test
                 source "$CASE_DIR/sh/src/core.sh"
-                is_caddy=1
-                is_caddy_bin="$CASE_DIR/install/caddy-bin"
                 is_systemd=1
                 is_openrc=
                 qrcode_dependency_checked() { return 0; }
@@ -191,16 +182,16 @@ run_uninstall_confirmation_matrix() {
                 log_limit_remove() { printf "logs\n" >>"$CASE_DIR/uninstall-effects"; }
                 load() { [[ $1 == log.sh ]] && return 0; . "$is_sh_dir/src/$1"; }
                 is_main_menu
-            ' <<<$'8\n2\n'"$input"$'\n0\n' 2>&1
+            ' <<<$'8\n'"$input"$'\n0\n' 2>&1
         )
         [[ $output == *'sing-box 程序、服务和配置'* && $output == *'日志维护服务及日志'* && $output == *'one-singbox 程序、脚本和快捷命令'* ]] || fail "input '$input' did not explain the core/script removal scope: $output"
-        [[ $output == *'Caddy 服务、程序及整个 /etc/caddy 安装和配置目录'* ]] || fail "input '$input' did not explain the Caddy removal scope: $output"
+        [[ $output != *'请选择卸载范围'* && $output != *'Caddy'* && $output != *'/etc/caddy'* ]] || fail "input '$input' must not offer a Caddy scope choice or mention Caddy: $output"
         if [[ $input == YES ]]; then
-            [[ ! -e $case_dir/install/core && ! -e $case_dir/install/log && ! -e $case_dir/install/sing-box && ! -e $case_dir/install/caddy && ! -e $case_dir/install/caddy-bin ]] || fail "YES did not remove the core, log, script, and Caddy scope: $output"
+            [[ ! -e $case_dir/install/core && ! -e $case_dir/install/log && ! -e $case_dir/install/sing-box ]] || fail "YES did not remove the core, log, and script: $output"
+            [[ -d $case_dir/install/caddy && -f $case_dir/install/caddy-bin ]] || fail "YES removed user-managed Caddy assets: $output"
             grep -Fxq 'stop sing-box' "$case_dir/uninstall-effects" || fail "YES did not stop the service: $output"
             grep -Fxq 'disable sing-box' "$case_dir/uninstall-effects" || fail "YES did not disable the service: $output"
-            grep -Fxq 'stop caddy' "$case_dir/uninstall-effects" || fail "YES did not stop Caddy: $output"
-            grep -Fxq 'disable caddy' "$case_dir/uninstall-effects" || fail "YES did not disable Caddy: $output"
+            ! grep -Fq 'caddy' "$case_dir/uninstall-effects" || fail "YES touched Caddy services: $(cat "$case_dir/uninstall-effects")"
             grep -Fxq 'logs' "$case_dir/uninstall-effects" || fail "YES did not remove the managed logs: $output"
             [[ $output != *'已取消卸载'* ]] || fail "YES was reported as canceled: $output"
         else
@@ -238,7 +229,6 @@ printf "RELOADED_PANEL\n"' "$case_dir/reinstall/sing-box" "$case_dir/reinstall/s
                 is_core_ver=1.14.4
                 is_sh_ver=test
                 source "$CASE_DIR/reinstall/apps/src/core.sh"
-                is_caddy=
                 is_systemd=
                 is_openrc=
                 touch "$is_core_dir/qrcode-dependency-checked"
@@ -246,7 +236,7 @@ printf "RELOADED_PANEL\n"' "$case_dir/reinstall/sing-box" "$case_dir/reinstall/s
             ' <<<$'5\n6\n'"$input"$'\n0\n0\n' 2>&1
         )
         [[ $output == *'sing-box 程序、服务和配置'* && $output == *'日志维护服务及日志'* && $output == *'one-singbox 程序、脚本和快捷命令'* ]] || fail "input '$input' did not explain the reinstall removal scope: $output"
-        [[ $output == *'Caddy 未安装，不涉及 Caddy 删除'* ]] || fail "input '$input' did not explain the Caddy scope: $output"
+        [[ $output != *'Caddy'* && $output != *'/etc/caddy'* ]] || fail "input '$input' must not mention Caddy: $output"
         if [[ $input == YES ]]; then
             [[ -f $installer_marker ]] || fail "YES did not run the installer: $output"
             [[ $output == *'RELOADED_PANEL'* ]] || fail "YES did not reload the reinstalled panel: $output"

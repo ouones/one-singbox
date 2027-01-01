@@ -185,7 +185,7 @@ validate_snell() {
 }
 
 get_ip() {
-    [[ $ip || $is_no_auto_tls || $is_gen || $is_dont_get_ip ]] && return
+    [[ $ip || $is_gen || $is_dont_get_ip ]] && return
     local flag trace line candidate=
     for flag in -4 -6; do
         trace=$(_wget "$flag" -qO- https://one.one.one.one/cdn-cgi/trace 2>/dev/null) || continue
@@ -347,7 +347,6 @@ node_port_used() {
 
 footer_msg() {
     [[ $is_core_stop && ! $is_new_json ]] && warn "$is_core_name 当前处于停止状态."
-    [[ $is_caddy_stop && $host ]] && warn "Caddy 当前处于停止状态."
     return 0
 }
 

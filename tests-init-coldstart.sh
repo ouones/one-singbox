@@ -43,14 +43,6 @@ FAKE_CORE
 printf '%s\n' "$*" >>"${TEST_SYS_LOG:?}"
 case $1 in
 show)
-    if [[ $* == *LoadState* && $* == *caddy.service* ]]; then
-        if [[ ${TEST_CADDY_LOADED:-0} == 1 ]]; then
-            printf 'loaded\n'
-        else
-            printf 'not-found\n'
-        fi
-        exit 0
-    fi
     printf '4321\n'
     ;;
 is-active)
@@ -106,17 +98,7 @@ FAKE_WGET
   https_port 443
 }
 CADDYFILE
-        cat >"$case_dir/bin/caddy" <<'FAKE_CADDY'
-#!/usr/bin/env bash
-printf '%s\n' "$*" >>"${TEST_CADDY_LOG:?}"
-printf 'v2.7.6\n'
-FAKE_CADDY
-        chmod +x "$case_dir/bin/caddy"
-        cat >"$case_dir/bin/pgrep" <<'FAKE_PGREP'
-#!/usr/bin/env bash
-printf '12345\n'
-FAKE_PGREP
-        chmod +x "$case_dir/bin/pgrep"
+        install_fake_caddy "$case_dir/bin" "$case_dir/caddy.log"
     fi
 
     printf '%s\n' "$case_dir"
@@ -124,8 +106,7 @@ FAKE_PGREP
 
 run_case_env() {
     local case_dir=$1
-    local caddy_loaded=$2
-    shift 2
+    shift 1
     local root="$case_dir/root"
     local entry="$root/etc/sing-box/sh/sing-box.sh"
     : >"$case_dir/core.log"
@@ -134,85 +115,113 @@ run_case_env() {
     : >"$case_dir/wget.log"
     TEST_CORE_LOG="$case_dir/core.log" \
         TEST_SYS_LOG="$case_dir/sys.log" \
-        TEST_CADDY_LOG="$case_dir/caddy.log" \
         TEST_WGET_ARGS_LOG="$case_dir/wget.log" \
-        TEST_CADDY_LOADED="$caddy_loaded" \
         PATH="$case_dir/bin:$PATH" \
         bash "$entry" "$@"
+}
+
+snapshot_tree() {
+    local dir=$1
+    (cd "$dir" && find . | sort && find . -type f -print0 | sort -z | xargs -0 -r sha256sum)
 }
 
 # 1. Cold-start probe optimization: help / ip / relay list / version / status / main
 case_no_caddy=$(setup_entry_fixture no-caddy 0 0)
 case_caddy=$(setup_entry_fixture with-caddy 1 0)
 
-out=$(run_case_env "$case_caddy" 1 help 2>&1) || fail "entry help failed: $out"
+out=$(run_case_env "$case_caddy" help 2>&1) || fail "entry help failed: $out"
 [[ $out == *'Usage: sing-box'* ]] || fail "entry help missing usage: $out"
 [[ ! -s $case_caddy/sys.log ]] || fail "entry help must not probe systemctl: $(<"$case_caddy/sys.log")"
 [[ $(grep -c '^version$' "$case_caddy/core.log") -eq 0 ]] || fail "entry help must not query sing-box version: $(<"$case_caddy/core.log")"
 [[ ! -e $case_caddy/root/etc/sing-box/bin/tls.cer && ! -e $case_caddy/root/etc/sing-box/log-limit-mb ]] \
     || fail "entry help must not create tls.cer or log-limit-mb"
+[[ ! -s $case_caddy/caddy.log ]] || fail "entry help must not query Caddy: $(<"$case_caddy/caddy.log")"
 
-out=$(run_case_env "$case_caddy" 1 ip 2>&1) || fail "entry ip failed: $out"
+out=$(run_case_env "$case_caddy" ip 2>&1) || fail "entry ip failed: $out"
 [[ $out == *'203.0.113.10'* ]] || fail "entry ip output unexpected: $out"
 [[ ! -s $case_caddy/sys.log ]] || fail "entry ip must not probe systemctl: $(<"$case_caddy/sys.log")"
 [[ $(grep -c '^version$' "$case_caddy/core.log") -eq 0 ]] || fail "entry ip must not query sing-box version: $(<"$case_caddy/core.log")"
+[[ ! -s $case_caddy/caddy.log ]] || fail "entry ip must not query Caddy: $(<"$case_caddy/caddy.log")"
 
-out=$(run_case_env "$case_caddy" 1 relay list 2>&1) || fail "entry relay list failed: $out"
+out=$(run_case_env "$case_caddy" relay list 2>&1) || fail "entry relay list failed: $out"
 [[ $out == *'端口转发'* ]] || fail "entry relay list output unexpected: $out"
 [[ ! -s $case_caddy/sys.log ]] || fail "entry relay list must not probe systemctl: $(<"$case_caddy/sys.log")"
 [[ $(grep -c '^version$' "$case_caddy/core.log") -eq 0 ]] || fail "entry relay list must not query sing-box version: $(<"$case_caddy/core.log")"
+[[ ! -s $case_caddy/caddy.log ]] || fail "entry relay list must not query Caddy: $(<"$case_caddy/caddy.log")"
 
-out=$(run_case_env "$case_no_caddy" 0 version 2>&1) || fail "entry version (no caddy) failed: $out"
+out=$(run_case_env "$case_no_caddy" version 2>&1) || fail "entry version (no caddy) failed: $out"
 [[ $out == *'sing-box 1.14.4'* ]] || fail "entry version (no caddy) missing version: $out"
 [[ $(grep -c '^version$' "$case_no_caddy/core.log") -eq 1 ]] || fail "entry version (no caddy) must query sing-box version exactly once: $(<"$case_no_caddy/core.log")"
 [[ ! -s $case_no_caddy/sys.log ]] || fail "entry version (no caddy) must not call systemctl: $(<"$case_no_caddy/sys.log")"
 
-out=$(run_case_env "$case_caddy" 1 version 2>&1) || fail "entry version (with caddy) failed: $out"
-[[ $out == *'sing-box 1.14.4'* && $out == *'Caddy v2.7.6'* ]] || fail "entry version (with caddy) missing versions: $out"
+out=$(run_case_env "$case_caddy" version 2>&1) || fail "entry version (with caddy) failed: $out"
+[[ $out == *'sing-box 1.14.4'* && $out == *'one-singbox script'* ]] || fail "entry version (with caddy) missing versions: $out"
+[[ $out != *'Caddy'* ]] || fail "entry version must not display Caddy: $out"
 [[ $(grep -c '^version$' "$case_caddy/core.log") -eq 1 ]] || fail "entry version (with caddy) must query sing-box version exactly once: $(<"$case_caddy/core.log")"
-! grep -Fq 'list-units' "$case_caddy/sys.log" || fail "entry version must not run systemctl list-units: $(<"$case_caddy/sys.log")"
-grep -Fq 'caddy.service' "$case_caddy/sys.log" || fail "entry version must use single-unit caddy.service probe: $(<"$case_caddy/sys.log")"
+[[ ! -s $case_caddy/sys.log ]] || fail "entry version must not probe systemctl: $(<"$case_caddy/sys.log")"
+[[ ! -s $case_caddy/caddy.log ]] || fail "entry version must not query Caddy: $(<"$case_caddy/caddy.log")"
 
-out=$(run_case_env "$case_no_caddy" 0 status 2>&1) || fail "entry status (no caddy) failed: $out"
+out=$(run_case_env "$case_no_caddy" status 2>&1) || fail "entry status (no caddy) failed: $out"
 [[ $out == *'sing-box 1.14.4'* && $out == *'运行中'* ]] || fail "entry status (no caddy) output unexpected: $out"
 [[ $(grep -c '^version$' "$case_no_caddy/core.log") -eq 1 ]] || fail "entry status (no caddy) must query sing-box version exactly once: $(<"$case_no_caddy/core.log")"
 ! grep -Fq 'list-units' "$case_no_caddy/sys.log" || fail "entry status (no caddy) must not run systemctl list-units: $(<"$case_no_caddy/sys.log")"
 
-out=$(run_case_env "$case_caddy" 1 status 2>&1) || fail "entry status failed: $out"
-[[ $out == *'sing-box 1.14.4'* && $out == *'运行中'* && $out == *'Caddy v2.7.6'* ]] || fail "entry status output unexpected: $out"
+out=$(run_case_env "$case_caddy" status 2>&1) || fail "entry status failed: $out"
+[[ $out == *'sing-box 1.14.4'* && $out == *'运行中'* ]] || fail "entry status output unexpected: $out"
+[[ $out != *'Caddy'* ]] || fail "entry status must not display Caddy: $out"
 [[ $(grep -c '^version$' "$case_caddy/core.log") -eq 1 ]] || fail "entry status must query sing-box version exactly once: $(<"$case_caddy/core.log")"
+[[ ! -s $case_caddy/caddy.log ]] || fail "entry status must not query Caddy: $(<"$case_caddy/caddy.log")"
 ! grep -Fq 'list-units' "$case_caddy/sys.log" || fail "entry status must not run systemctl list-units: $(<"$case_caddy/sys.log")"
+! grep -Fq 'caddy.service' "$case_caddy/sys.log" || fail "entry status must not probe caddy.service: $(<"$case_caddy/sys.log")"
 
-out=$(printf '0\n' | run_case_env "$case_caddy" 1 2>&1) || fail "entry main menu failed: $out"
+out=$(printf '0\n' | run_case_env "$case_caddy" 2>&1) || fail "entry main menu failed: $out"
 [[ $out == *'sing-box 内核：1.14.4'* ]] || fail "entry main menu missing core version: $out"
+[[ $out != *'Caddy'* ]] || fail "entry main menu must not display Caddy: $out"
 [[ $(grep -c '^version$' "$case_caddy/core.log") -eq 1 ]] || fail "entry main menu must query sing-box version exactly once: $(<"$case_caddy/core.log")"
+[[ ! -s $case_caddy/caddy.log ]] || fail "entry main menu must not query Caddy: $(<"$case_caddy/caddy.log")"
 ! grep -Fq 'list-units' "$case_caddy/sys.log" || fail "entry main menu must not run systemctl list-units: $(<"$case_caddy/sys.log")"
 
-# 2. Single source of truth: is_caddy_conf legacy 233boy & default one-singbox
+# 2. External-frontend add leaves existing Caddy directories untouched and skips DNS probing.
 case_legacy_caddy=$(setup_entry_fixture legacy-caddy 1 1)
-out=$(run_case_env "$case_legacy_caddy" 1 add wss legacy.example.com 11111111-1111-1111-1111-111111111111 /ws 2>&1) \
+legacy_caddy_tree_before=$(snapshot_tree "$case_legacy_caddy/root/etc/caddy")
+out=$(run_case_env "$case_legacy_caddy" add wss legacy.example.com 11111111-1111-1111-1111-111111111111 /ws 2>&1) \
     || fail "entry add wss with legacy 233boy caddy dir failed: $out"
-[[ -s $case_legacy_caddy/root/etc/caddy/233boy/legacy.example.com.conf ]] \
-    || fail "legacy 233boy caddy conf dir was overwritten by core.sh"
-[[ ! -e $case_legacy_caddy/root/etc/caddy/conf.d/legacy.example.com.conf ]] \
-    || fail "core.sh erroneously wrote to conf.d instead of 233boy"
-grep -Fq 'ARG:--header=accept: application/dns-json' "$case_legacy_caddy/wget.log" \
-    || fail "_wget split argument with spaces: $(<"$case_legacy_caddy/wget.log")"
+legacy_node=$(find "$case_legacy_caddy/root/etc/sing-box/conf" -maxdepth 1 -name 'VMess-WS-TLS-*.json' -print -quit)
+[[ $legacy_node && $(jq -r '.inbounds[0].listen' "$legacy_node") == '127.0.0.1' ]] \
+    || fail "entry add wss did not create a loopback external-frontend node: $out"
+[[ $(snapshot_tree "$case_legacy_caddy/root/etc/caddy") == "$legacy_caddy_tree_before" ]] \
+    || fail "entry add wss modified the existing Caddy directory tree"
+[[ ! -s $case_legacy_caddy/wget.log ]] \
+    || fail "entry add wss ran a DNS probe: $(<"$case_legacy_caddy/wget.log")"
+[[ ! -s $case_legacy_caddy/caddy.log ]] \
+    || fail "entry add wss queried Caddy: $(<"$case_legacy_caddy/caddy.log")"
+! grep -Fiq caddy "$case_legacy_caddy/sys.log" \
+    || fail "entry add wss touched a Caddy service: $(<"$case_legacy_caddy/sys.log")"
+[[ $out == *'外部前置：请自行维护 Caddy 与域名解析'* ]] \
+    || fail "entry add wss did not show the external-frontend notice: $out"
 
 case_modern_caddy=$(setup_entry_fixture modern-caddy 1 0)
-out=$(run_case_env "$case_modern_caddy" 1 add wss modern.example.com 11111111-1111-1111-1111-111111111111 /ws 2>&1) \
+modern_caddy_tree_before=$(snapshot_tree "$case_modern_caddy/root/etc/caddy")
+out=$(run_case_env "$case_modern_caddy" add wss modern.example.com 11111111-1111-1111-1111-111111111111 /ws 2>&1) \
     || fail "entry add wss with default one-singbox caddy dir failed: $out"
-[[ -s $case_modern_caddy/root/etc/caddy/one-singbox/modern.example.com.conf ]] \
-    || fail "default one-singbox caddy conf dir was overwritten by core.sh"
-[[ ! -e $case_modern_caddy/root/etc/caddy/conf.d/modern.example.com.conf ]] \
-    || fail "core.sh erroneously wrote to conf.d instead of one-singbox"
+modern_node=$(find "$case_modern_caddy/root/etc/sing-box/conf" -maxdepth 1 -name 'VMess-WS-TLS-*.json' -print -quit)
+[[ $modern_node && $(jq -r '.inbounds[0].listen' "$modern_node") == '127.0.0.1' ]] \
+    || fail "entry add wss did not create a loopback external-frontend node: $out"
+[[ $(snapshot_tree "$case_modern_caddy/root/etc/caddy") == "$modern_caddy_tree_before" ]] \
+    || fail "entry add wss modified the existing Caddy directory tree"
+[[ ! -s $case_modern_caddy/wget.log ]] \
+    || fail "entry add wss ran a DNS probe: $(<"$case_modern_caddy/wget.log")"
+[[ ! -s $case_modern_caddy/caddy.log ]] \
+    || fail "entry add wss queried Caddy: $(<"$case_modern_caddy/caddy.log")"
+! grep -Fiq caddy "$case_modern_caddy/sys.log" \
+    || fail "entry add wss touched a Caddy service: $(<"$case_modern_caddy/sys.log")"
 
 # 3. Single source of truth: err() honors is_dont_auto_exit via ddel & direct core.sh
 case_auto_exit=$(setup_entry_fixture auto-exit 0 0)
 cat >"$case_auto_exit/root/etc/sing-box/conf/keep-me.json" <<'JSON'
 {"inbounds":[{"tag":"keep-me.json","type":"shadowsocks","listen":"::","listen_port":23001,"method":"aes-128-gcm","password":"p"}]}
 JSON
-out=$(run_case_env "$case_auto_exit" 0 ddel nonexistent.json keep-me.json 2>&1)
+out=$(run_case_env "$case_auto_exit" ddel nonexistent.json keep-me.json 2>&1)
 [[ ! -e $case_auto_exit/root/etc/sing-box/conf/keep-me.json ]] \
     || fail "ddel aborted on first missing node because core.sh overwrote err() is_dont_auto_exit handling: $out"
 [[ $out == *'nonexistent.json'* ]] || fail "ddel did not report missing node error: $out"

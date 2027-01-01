@@ -726,10 +726,6 @@ assert_update_restarts_once() {
 }
 
 assert_update_restarts_once core 1.15.0 "$is_core"
-is_caddy=1
-is_caddy_ver=v2.7.6
-assert_update_restarts_once caddy 2.8.0 caddy
-unset is_caddy is_caddy_ver
 
 # 20. 全局自愈式一次性迁移 (Seam 2: __post-update)
 cat >"$is_conf_dir/unmigrated-node.json" <<'EOF'

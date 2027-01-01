@@ -26,7 +26,7 @@ Record:
 - package manager and required tools;
 - IPv4/IPv6 and DNS reachability;
 - whether GitHub and raw GitHub endpoints resolve and connect;
-- existing `/etc/sing-box`, `/etc/sing-box/conf`, service, Caddy, and listening ports.
+- existing `/etc/sing-box`, `/etc/sing-box/conf`, service, any user-managed reverse proxy (e.g. Caddy), and listening ports.
 
 Do not interpret a successful SSH connection to a port-forwarding endpoint as proof
 that the intended VPS was reached; the hostname check is mandatory.

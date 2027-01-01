@@ -47,8 +47,6 @@ is_core_bin=/etc/sing-box/bin/sing-box
 is_config_json=/etc/sing-box/config.json
 is_conf_dir=/etc/sing-box/conf
 is_core_dir=/etc/sing-box
-is_caddy_bin=/usr/local/bin/caddy
-is_caddyfile=/etc/caddy/Caddyfile
 is_meminfo="$workdir/meminfo"
 is_cgroup_v2_memory_max="$workdir/cgroup.max"
 is_cgroup_v1_memory_limit="$workdir/cgroup.v1"
@@ -89,11 +87,7 @@ unit="$workdir/systemd/sing-box.service"
 grep -Fxq 'Environment="GOMEMLIMIT=40MiB"' "$unit" || fail "systemd unit missing GOMEMLIMIT: $(<"$unit")"
 grep -qx 'enable sing-box' "$SERVICE_LOG" || fail 'systemd install did not enable service'
 grep -qx 'daemon-reload' "$SERVICE_LOG" || fail 'systemd install did not reload units'
-
-install_service caddy || fail 'systemd caddy install failed'
-if grep -q 'GOMEMLIMIT' "$workdir/systemd/caddy.service"; then
-    fail 'caddy unit must not receive sing-box GOMEMLIMIT'
-fi
+[[ ! -e $workdir/systemd/caddy.service ]] || fail 'systemd install must not generate a Caddy unit'
 
 # Existing unit without GOMEMLIMIT is refreshed once; updated units are left alone.
 cat >"$unit" <<'OLD'
@@ -133,10 +127,6 @@ openrc_unit="$workdir/init.d/sing-box"
 [[ -f $openrc_unit ]] || fail 'openrc service was not created'
 grep -Fxq 'export GOMEMLIMIT="40MiB"' "$openrc_unit" || fail "openrc service missing GOMEMLIMIT: $(<"$openrc_unit")"
 grep -qx 'add sing-box default' "$SERVICE_LOG" || fail 'openrc install did not enable service'
-
-install_service caddy || fail 'openrc caddy install failed'
-if grep -q 'GOMEMLIMIT' "$workdir/init.d/caddy"; then
-    fail 'caddy openrc service must not receive sing-box GOMEMLIMIT'
-fi
+[[ ! -e $workdir/init.d/caddy ]] || fail 'openrc install must not generate a Caddy service'
 
 echo 'PASS: GOMEMLIMIT memory soft limit calculation and service injection'

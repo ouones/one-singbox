@@ -117,7 +117,7 @@ relay_add() {
     if [[ $relay_note ]]; then
         note_set "relay-${local_port}.json" "$relay_note" || { err "保存备注失败."; return 1; }
     fi
-    manage_restart_checked "" "端口转发配置已保存" || return 1
+    manage_restart_checked "端口转发配置已保存" || return 1
     msg "\n$(_green '端口转发配置添加成功!')"
     msg "------------------------------------------------"
     relay_info_show "$local_port" "$remote_addr" "$remote_port"
@@ -246,7 +246,7 @@ relay_delete() {
         fi
     }
     shared_config_unlock
-    manage_restart_checked "" "已删除端口转发配置 relay-${local_port}.json" || return 1
+    manage_restart_checked "已删除端口转发配置 relay-${local_port}.json" || return 1
     _green "\n已删除端口转发配置: relay-${local_port}.json\n"
 }
 

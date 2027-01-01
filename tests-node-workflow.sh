@@ -19,7 +19,6 @@ source "$CORE_FILE"
 msg() { printf '%s\n' "$*"; }
 err() { printf 'ERR:%s\n' "$*"; return 1; }
 protocol_list=(VLESS-REALITY Shadowsocks)
-is_no_auto_tls=
 menu_select() {
     printf -v "$2" '%s' Shadowsocks
     return 0

@@ -7,7 +7,7 @@ init_test_env
 init_isolated_env() {
     local name=$1
     local case_dir="$workdir/$name"
-    mkdir -p "$case_dir/core/bin" "$case_dir/conf/.quan-meta" "$case_dir/log" "$case_dir/caddy" "$case_dir/bin" "$case_dir/sh/src"
+    mkdir -p "$case_dir/core/bin" "$case_dir/conf/.quan-meta" "$case_dir/log" "$case_dir/bin" "$case_dir/sh/src"
     cp -R "$repo_root/src/." "$case_dir/sh/src/"
     touch "$case_dir/core/qrcode-dependency-checked" "$case_dir/core/bin/tls.cer" "$case_dir/core/bin/tls.key"
     printf '200\n' >"$case_dir/core/log-limit-mb"
@@ -27,10 +27,6 @@ exit 0
 FAKE_APT
     cat >"$case_dir/bin/systemctl" <<'FAKE_SYS'
 #!/usr/bin/env bash
-if [[ $1 == show && $* == *caddy.service* ]]; then
-    printf 'not-found\n'
-    exit 0
-fi
 if [[ -n ${SERVICE_LOG:-} ]]; then
     printf '%s\n' "$*" >>"$SERVICE_LOG"
 fi
@@ -58,7 +54,6 @@ load_case_core() {
     is_sh_bin="$case_dir/bin/sb"
     is_config_json="$case_dir/core/config.json"
     is_core_bin="$case_dir/core/bin/sing-box"
-    is_caddy_dir="$case_dir/caddy"
     is_core_ver=${FAKE_CORE_VER:-1.50.0}
     is_sh_ver=1.50
     export PATH="$case_dir/bin:$PATH"
@@ -447,24 +442,19 @@ fail() { echo "FAIL(kernel-copy): $*" >&2; exit 1; }
 load_case_core "$CASE_DIR"
 
 action_file=$CASE_DIR/actions
-core_status_read() { is_core_ver=1.50; is_core_status=运行中; is_caddy_status=已停止; is_caddy_ver=2.10; }
+core_status_read() { is_core_ver=1.50; is_core_status=运行中; }
 service_action_result() { printf '%s\n' "$1" >>"$action_file"; printf '%s 服务结果\n' "$1"; }
 log_set() { printf 'log\n' >>"$action_file"; }
 load() { [[ $1 == log.sh ]] && return 0; }
 
-is_caddy=1
 output=$(printf '1\n\n2\n\n3\ny\n\n4\ny\n\n5\n\n0\n6\n' | service_menu 2>&1)
 for item in '1) 查看运行状态' '2) 启动服务' '3) 停止服务' '4) 重启服务' '5) 查看日志'; do
     grep -Fq "$item" <<<"$output" || fail "kernel menu missing '$item': $output"
 done
-[[ $output == *'sing-box 内核：运行中 (版本 1.50)'* && $output == *'Caddy：已停止 (版本 2.10)'* ]] || fail "status identifies sing-box kernel and Caddy: $output"
+[[ $output == *'sing-box 内核：运行中 (版本 1.50)'* ]] || fail "status identifies sing-box kernel: $output"
+[[ $output != *'Caddy'* ]] || fail "status must not mention Caddy: $output"
 [[ $output == *'服务状态仅反映服务管理器结果，不代表外网连通性。'* ]] || fail "status page carries the connectivity disclaimer: $output"
 [[ $(cat "$action_file") == $'start\nstop\nrestart\nlog' ]] || fail "kernel menu choices retain their actions: $(cat "$action_file")"
-
-is_caddy=
-output=$(printf '1\n\n0\n6\n' | service_menu 2>&1)
-[[ $output == *'sing-box 内核：运行中 (版本 1.50)'* ]] || fail "status keeps the kernel when Caddy is absent: $output"
-[[ $output != *'Caddy：'* ]] || fail "status hides Caddy when it is not installed: $output"
 CASE
 }
 
@@ -478,21 +468,19 @@ load_case_core "$CASE_DIR"
 update_file=$CASE_DIR/updates
 update() { printf '%s\n' "$*" >>"$update_file"; }
 
-is_caddy=1
-output=$(printf '1\ny\n\n2\ny\n\n3\ny\n\n0\n4\n' | update_menu 2>&1)
-for item in '1) 更新 sing-box 内核' '2) 更新 one-singbox 脚本' '3) 更新 Caddy'; do
+output=$(printf '1\ny\n\n2\ny\n\n0\n4\n' | update_menu 2>&1)
+for item in '1) 更新 sing-box 内核' '2) 更新 one-singbox 脚本'; do
     grep -Fq "$item" <<<"$output" || fail "update menu missing '$item': $output"
 done
-[[ $(cat "$update_file") == $'1\n2\ncaddy' ]] || fail "installed update choices keep their targets: $(cat "$update_file")"
+[[ $output != *'Caddy'* ]] || fail "update menu must not mention Caddy: $output"
+[[ $(cat "$update_file") == $'1\n2' ]] || fail "update choices keep their targets: $(cat "$update_file")"
 [[ $output == *'更新 one-singbox 脚本'* ]] || fail "update menu text is visible: $output"
 
 : >"$update_file"
-is_caddy=
-output=$(printf '1\ny\n\n2\ny\n\n0\n3\n' | update_menu 2>&1)
-grep -Fq '1) 更新 sing-box 内核' <<<"$output" || fail "update menu missing core choice: $output"
-grep -Fq '2) 更新 one-singbox 脚本' <<<"$output" || fail "update menu missing script choice: $output"
-[[ $output != *'更新 Caddy'* ]] || fail "update menu hides Caddy when not installed: $output"
-[[ $(cat "$update_file") == $'1\n2' ]] || fail "without Caddy, update choices still target core and script: $(cat "$update_file")"
+output=$(printf '3\n0\n' | update_menu 2>&1)
+[[ $output != *'Caddy'* ]] || fail "removed Caddy choice must not be listed: $output"
+[[ $output == *'输入无效'* ]] || fail "removed Caddy choice must be rejected: $output"
+[[ ! -s $update_file ]] || fail "removed Caddy choice must not trigger an update: $(cat "$update_file")"
 CASE
 }
 
@@ -631,58 +619,17 @@ run_uninstall_copy_case() {
 set -o pipefail
 fail() { echo "FAIL(uninstall-copy): $*" >&2; exit 1; }
 load_case_core "$CASE_DIR"
+menu_select() { fail 'uninstall must not ask for a removal scope'; }
 confirm_exact_yes() {
-    confirmation=$1
     printf '%s [仅输入 YES 确认]: ' "$1"
     return 1
 }
 
-run_case() {
-    local caddy=$1 choice=$2 expected_label=$3
-    is_caddy=$caddy
-    confirmation=
-    if [[ $caddy ]]; then
-        output=$(printf '%s\n' "$choice" | uninstall 2>&1)
-    else
-        output=$(uninstall </dev/null 2>&1)
-    fi
-    if [[ $caddy ]]; then
-        [[ $output == *'仅卸载内核与脚本（保留 Caddy）'* ]] || fail "uninstall choice explains core and script: $output"
-        [[ $output == *'全部卸载（含 Caddy）'* ]] || fail "uninstall choice explains full removal: $output"
-        [[ $output != *'仅卸载 sing-box 和 one-singbox'* && $output != *'卸载 sing-box、one-singbox 和 Caddy'* ]] || fail "uninstall choices use concise labels: $output"
-    else
-        [[ $output != *'全部卸载'* ]] || fail "full uninstall is only shown when Caddy exists: $output"
-    fi
-    [[ $output == *"$expected_label"* ]] || fail "selected uninstall confirms '$expected_label': $output"
-    [[ $output == *'已取消卸载。'* ]] || fail "declining uninstall cancels before changes: $output"
-}
-
-run_case 1 1 'one-singbox 程序、脚本和快捷命令'
-[[ $output == *'Caddy 服务、程序及 /etc/caddy 安装和配置目录保留，不删除'* ]] || fail "core-and-script uninstall explains that Caddy is preserved: $output"
-run_case 1 2 'Caddy'
-[[ $output == *'Caddy 服务'* ]] || fail "full uninstall confirms Caddy service removal: $output"
-[[ $output == *'/etc/caddy'* ]] || fail "full uninstall confirms the Caddy directory scope: $output"
-run_case '' '' 'one-singbox 程序、脚本和快捷命令'
-CASE
-}
-
-run_caddy_uninstall_selection_case() {
-    local case_dir
-    case_dir=$(init_isolated_env caddy-uninstall)
-    CASE_DIR="$case_dir" bash <<'CASE' || exit 1
-set -o pipefail
-fail() { echo "FAIL(caddy-uninstall): $*" >&2; exit 1; }
-load_case_core "$CASE_DIR"
-ask() { fail 'numbered Caddy uninstall scope must use menu_select parent'; }
-confirm_exact_yes() { fail '0 must not continue to uninstall confirmation'; }
-manage() { fail '0 must not change services'; }
-log_limit_remove() { fail '0 must not remove logs'; }
-is_caddy=1
-
-output=$(printf '0\n' | uninstall 2>&1); status=$?
-[[ $status == 2 ]] || fail "0 returns from Caddy uninstall scope: status=$status output=$output"
-[[ $output == *'0) 返回上级'* ]] || fail "Caddy uninstall scope shows the shared return item: $output"
-[[ $output == *'1) 仅卸载内核与脚本（保留 Caddy）'* && $output == *'2) 全部卸载（含 Caddy）'* ]] || fail "Caddy uninstall scope keeps business numbering: $output"
+output=$(uninstall </dev/null 2>&1)
+[[ $output == *'sing-box 程序、服务和配置'* && $output == *'日志维护服务及日志'* && $output == *'one-singbox 程序、脚本和快捷命令'* ]] || fail "uninstall explains the removal scope: $output"
+[[ $output == *'[仅输入 YES 确认]:'* ]] || fail "uninstall shows a single confirmation: $output"
+[[ $output != *'请选择卸载范围'* && $output != *'Caddy'* && $output != *'/etc/caddy'* ]] || fail "uninstall must not offer a Caddy scope choice or mention Caddy: $output"
+[[ $output == *'已取消卸载。'* ]] || fail "declining uninstall cancels before changes: $output"
 CASE
 }
 
@@ -856,7 +803,6 @@ run_system_settings_case
 run_dns_display_mapping_case
 run_interactive_help_case
 run_uninstall_copy_case
-run_caddy_uninstall_selection_case
 run_child_back_case
 run_protocol_cancel_case
 run_cli_relay_list_case

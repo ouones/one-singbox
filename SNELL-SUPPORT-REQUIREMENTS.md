@@ -86,7 +86,7 @@ sing-box add snell [port] [psk] [version]
 - 遵循现有 `/etc/sing-box/conf/` 单节点 JSON 文件结构；
 - 遵循现有主配置加载和节点路由机制；
 - 默认监听地址保持现有双栈行为；
-- Snell 不走 Caddy 自动 TLS；
+- Snell 不生成 TLS，也不依赖外部前置；
 - 不生成 `tls`、`reality`、`transport` 等不属于 Snell 的字段；
 - PSK 不得复用 UUID 生成逻辑作为默认实现；
 - tag 必须唯一，不得因重复添加节点产生冲突。

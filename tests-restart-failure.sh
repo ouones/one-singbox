@@ -27,12 +27,8 @@ exit 0
 FAKE_APT
     cat >"$case_dir/bin/systemctl" <<'FAKE_SYS'
 #!/usr/bin/env bash
-if [[ $1 == show && $* == *caddy.service* ]]; then
-    if [[ ${WITH_CADDY:-0} == 1 ]]; then
-        printf 'loaded\n'
-    else
-        printf 'not-found\n'
-    fi
+if [[ $1 == show && $* == *MainPID* ]]; then
+    printf '4321\n'
     exit 0
 fi
 if [[ $1 == is-active ]]; then
@@ -104,10 +100,10 @@ FAKE_PGREP
 }
 
 assert_cli_restart_failure() {
-    local name=$1 with_caddy=$2 fail_unit=$3 forbidden_text=$4
-    shift 4
+    local name=$1 fail_unit=$2 forbidden_text=$3
+    shift 3
     local case_dir entry service_log out rc config_before
-    case_dir=$(setup_entry_fixture "$name" "$with_caddy")
+    case_dir=$(setup_entry_fixture "$name" 0)
     entry="$case_dir/root/etc/sing-box/sh/sing-box.sh"
     service_log="$case_dir/service.log"
     : >"$service_log"
@@ -119,7 +115,7 @@ assert_cli_restart_failure() {
         printf '%s\n' '{"inbounds":[{"tag":"Shadowsocks-21001.json","type":"shadowsocks","listen":"::","listen_port":21001,"method":"aes-128-gcm","password":"secret"}]}' >"$case_dir/root/etc/sing-box/conf/Shadowsocks-21001.json"
     fi
 
-    out=$(WITH_CADDY="$with_caddy" FAIL_UNIT="$fail_unit" SERVICE_LOG="$service_log" PATH="$case_dir/bin:$PATH" bash "$entry" "$@" 2>&1)
+    out=$(FAIL_UNIT="$fail_unit" SERVICE_LOG="$service_log" PATH="$case_dir/bin:$PATH" bash "$entry" "$@" 2>&1)
     rc=$?
     [[ $rc != 0 ]] || fail "$name: expected non-zero exit when $fail_unit restart fails, got rc=0 output=$out"
     [[ $out == *'服务重启失败'* || $out == *'节点变更重启失败'* ]] || fail "$name: missing restart failure feedback: $out"
@@ -135,14 +131,13 @@ assert_cli_restart_failure() {
 }
 
 # 1. Critical write paths via sing-box.sh CLI
-assert_cli_restart_failure log-info 0 sing-box '已更新 Log 设定为' log info
-assert_cli_restart_failure dns-set 0 sing-box '已更新 DNS 为' dns set 1.1.1.1
-assert_cli_restart_failure relay-add 0 sing-box '端口转发配置添加成功' relay add 12000 203.0.113.10 20000
-assert_cli_restart_failure relay-del 0 sing-box '已删除端口转发配置:' relay delete 12000
-assert_cli_restart_failure node-add 0 sing-box '' add ss 21001 secret aes-128-gcm
-assert_cli_restart_failure dd-node 0 sing-box '已删除:' dd Shadowsocks-21001.json
-assert_cli_restart_failure block-cn 0 sing-box '' block-cn enable
-assert_cli_restart_failure fix-caddyfile 1 caddy 'fix 完成' fix-caddyfile
+assert_cli_restart_failure log-info sing-box '已更新 Log 设定为' log info
+assert_cli_restart_failure dns-set sing-box '已更新 DNS 为' dns set 1.1.1.1
+assert_cli_restart_failure relay-add sing-box '端口转发配置添加成功' relay add 12000 203.0.113.10 20000
+assert_cli_restart_failure relay-del sing-box '已删除端口转发配置:' relay delete 12000
+assert_cli_restart_failure node-add sing-box '' add ss 21001 secret aes-128-gcm
+assert_cli_restart_failure dd-node sing-box '已删除:' dd Shadowsocks-21001.json
+assert_cli_restart_failure block-cn sing-box '' block-cn enable
 
 # 2. Interactive menu write path surfaces restart failure before returning to menu
 menu_case=$(setup_entry_fixture menu-dns 0)
@@ -188,37 +183,33 @@ del_fail_rc=$?
 [[ $del_fail_out != *'已删除:'* ]] || fail "main del printed '已删除:' despite lifecycle failure: $del_fail_out"
 [[ -f $del_fail_case/root/etc/sing-box/conf/Shadowsocks-21001.json ]] || fail "failed main del did not preserve node config"
 
-for fail_unit in caddy sing-box; do
-    add_lock_case=$(setup_entry_fixture "add-lock-$fail_unit" 1)
-    add_lock_log="$add_lock_case/service.log"
-    : >"$add_lock_log"
-    add_lock_out=$(
-        WITH_CADDY=1 FAIL_UNIT="$fail_unit" SERVICE_LOG="$add_lock_log" PATH="$add_lock_case/bin:$PATH" bash -c '
-            source "$1"
-            init_core_ver
-            init_caddy_probe full
-            main add wss locktest.example.com 11111111-1111-1111-1111-111111111111 /ws
-        ' _ "$add_lock_case/root/etc/sing-box/sh/src/core.sh" 2>&1
-    )
-    add_lock_rc=$?
-    [[ $add_lock_rc != 0 ]] || fail "add wss should fail when $fail_unit restart fails: $add_lock_out"
-    [[ $add_lock_out == *'服务重启失败'* ]] || fail "add wss missing restart failure feedback for $fail_unit: $add_lock_out"
-    lock_file="$add_lock_case/root/etc/sing-box/.frontend-state/lock"
-    if [[ -e $lock_file ]] && ! flock -n "$lock_file" true; then
-        fail "add() leaked shared_config_lock when $fail_unit failed"
-    fi
-done
-
-# Same-process lock leak check under is_dont_auto_exit=1 when create caddy fails mid-add
-add_caddy_fail_case=$(setup_entry_fixture "add-caddy-fail" 1)
-rm -rf "$add_caddy_fail_case/root/etc/caddy/one-singbox"
-: >"$add_caddy_fail_case/root/etc/caddy/one-singbox"
-add_caddy_fail_out=$(
-    WITH_CADDY=1 SERVICE_LOG="$add_caddy_fail_case/service.log" PATH="$add_caddy_fail_case/bin:$PATH" bash -c '
+add_lock_case=$(setup_entry_fixture "add-lock-sing-box" 1)
+add_lock_log="$add_lock_case/service.log"
+: >"$add_lock_log"
+add_lock_out=$(
+    FAIL_UNIT=sing-box SERVICE_LOG="$add_lock_log" PATH="$add_lock_case/bin:$PATH" bash -c '
         source "$1"
         init_core_ver
-        init_caddy_probe full
-        is_dont_auto_exit=1
+        main add wss locktest.example.com 11111111-1111-1111-1111-111111111111 /ws
+    ' _ "$add_lock_case/root/etc/sing-box/sh/src/core.sh" 2>&1
+)
+add_lock_rc=$?
+[[ $add_lock_rc != 0 ]] || fail "add wss should fail when sing-box restart fails: $add_lock_out"
+[[ $add_lock_out == *'服务重启失败'* ]] || fail "add wss missing restart failure feedback: $add_lock_out"
+lock_file="$add_lock_case/root/etc/sing-box/.frontend-state/lock"
+if [[ -e $lock_file ]] && ! flock -n "$lock_file" true; then
+    fail "add() leaked shared_config_lock when sing-box failed"
+fi
+
+# Domain add with Caddy present must leave Caddy files and service untouched.
+add_ext_case=$(setup_entry_fixture "add-external-frontend" 1)
+add_ext_log="$add_ext_case/service.log"
+: >"$add_ext_log"
+caddyfile_before=$(cat "$add_ext_case/root/etc/caddy/Caddyfile")
+add_ext_out=$(
+    FAIL_UNIT=caddy SERVICE_LOG="$add_ext_log" PATH="$add_ext_case/bin:$PATH" bash -c '
+        source "$1"
+        init_core_ver
         main add wss locktest.example.com 11111111-1111-1111-1111-111111111111 /ws
         rc=$?
         lock_file="$is_core_dir/.frontend-state/lock"
@@ -227,10 +218,14 @@ add_caddy_fail_out=$(
             exit 98
         fi
         exit "$rc"
-    ' _ "$add_caddy_fail_case/root/etc/sing-box/sh/src/core.sh" 2>&1
+    ' _ "$add_ext_case/root/etc/sing-box/sh/src/core.sh" 2>&1
 )
-add_caddy_fail_rc=$?
-[[ $add_caddy_fail_rc != 98 && $add_caddy_fail_out != *LOCK_LEAKED* ]] || fail "add() leaked shared_config_lock when create caddy failed: $add_caddy_fail_out"
-[[ $add_caddy_fail_rc != 0 ]] || fail "add wss should return non-zero when create caddy fails under is_dont_auto_exit=1: $add_caddy_fail_out"
+add_ext_rc=$?
+[[ $add_ext_rc == 0 && $add_ext_out != *LOCK_LEAKED* ]] || fail "external-frontend add failed or leaked shared_config_lock: $add_ext_out"
+[[ -z $(find "$add_ext_case/root/etc/caddy" -name '*.conf' -print -quit) ]] || fail "external-frontend add wrote Caddy site files"
+[[ $(cat "$add_ext_case/root/etc/caddy/Caddyfile") == "$caddyfile_before" ]] || fail "external-frontend add modified the Caddyfile"
+! grep -Fq 'restart caddy' "$add_ext_log" || fail "external-frontend add restarted Caddy: $(<"$add_ext_log")"
+ext_node=$(find "$add_ext_case/root/etc/sing-box/conf" -maxdepth 1 -name 'VMess-WS-TLS-*.json' -print -quit)
+[[ $ext_node && $(jq -r '.inbounds[0].listen' "$ext_node") == '127.0.0.1' ]] || fail "external-frontend add did not create a loopback node: $add_ext_out"
 
 echo 'PASS: tests-restart-failure.sh'

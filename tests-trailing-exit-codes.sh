@@ -103,7 +103,7 @@ write_sample_vmess_node() {
 EOF
 }
 
-# 1. `sb dd <node>` without Caddy must exit 0 (not bubble rc=1 from `[[ $is_del_host ]] && manage restart caddy &`)
+# 1. `sb dd <node>` without Caddy must exit 0 without restarting Caddy.
 setup_entry_fixture "dd-no-caddy"
 case1="$workdir/dd-no-caddy"
 write_sample_vmess_node "$case1/root/etc/sing-box/conf" "VMess-TCP-10001.json" 10001
@@ -131,15 +131,15 @@ if ! out=$(PATH="$case2/bin:$PATH" bash "$case2/root/etc/sing-box/sh/sing-box.sh
     fail "sing-box.sh url failed with exit $?: $out"
 fi
 
-# 4. Observable CLI entrypoints for version, OpenRC without caddy init.d, add with explicit args, and fix-caddyfile
+# 4. Observable CLI entrypoints for version, OpenRC status, add with explicit args, and removed Caddy commands
 setup_entry_fixture "cli-version"
 case4="$workdir/cli-version"
 out=$(PATH="$case4/bin:$PATH" bash "$case4/root/etc/sing-box/sh/sing-box.sh" version 2>&1) || fail "sing-box.sh version failed: $out"
 [[ $out == *'sing-box 1.14.4'* ]] || fail "unexpected version output: $out"
 
-setup_entry_fixture "openrc-no-caddy"
-case5="$workdir/openrc-no-caddy"
-mkdir -p "$case5/root/etc/caddy" "$case5/openrc-bin"
+setup_entry_fixture "openrc-status"
+case5="$workdir/openrc-status"
+mkdir -p "$case5/openrc-bin"
 cat >"$case5/openrc-bin/apt-get" <<'FAKE_APT'
 #!/usr/bin/env bash
 exit 0
@@ -148,11 +148,7 @@ cat >"$case5/openrc-bin/rc-service" <<'FAKE_RC'
 #!/usr/bin/env bash
 exit 0
 FAKE_RC
-cat >"$case5/openrc-bin/caddy" <<'FAKE_CADDY'
-#!/usr/bin/env bash
-printf 'v2.7.6\n'
-FAKE_CADDY
-chmod +x "$case5/openrc-bin/apt-get" "$case5/openrc-bin/rc-service" "$case5/openrc-bin/caddy"
+chmod +x "$case5/openrc-bin/apt-get" "$case5/openrc-bin/rc-service"
 for tool in "$case5/bin"/*; do
     [[ ${tool##*/} == systemctl ]] && continue
     ln -sf "$tool" "$case5/openrc-bin/${tool##*/}"
@@ -163,7 +159,7 @@ for cmd in awk basename bash cat chmod cp cut dirname env flock grep head jq ls 
     fi
 done
 if ! out=$(PATH="$case5/openrc-bin" bash "$case5/root/etc/sing-box/sh/sing-box.sh" status 2>&1); then
-    fail "sing-box.sh status failed under OpenRC without caddy init.d (rc=$?): $out"
+    fail "sing-box.sh status failed under OpenRC (rc=$?): $out"
 fi
 
 setup_entry_fixture "add-explicit"
@@ -173,20 +169,19 @@ if ! out=$(PATH="$case6/bin:$PATH" bash "$case6/root/etc/sing-box/sh/sing-box.sh
 fi
 [[ -f $case6/root/etc/sing-box/conf/VLESS-REALITY-20005.json ]] || fail "VLESS-REALITY-20005.json was not created"
 
-setup_entry_fixture "fix-caddy"
-case7="$workdir/fix-caddy"
+setup_entry_fixture "removed-caddy-commands"
+case7="$workdir/removed-caddy-commands"
 mkdir -p "$case7/root/etc/caddy/one-singbox"
+printf '# user caddy\n' >"$case7/root/etc/caddy/Caddyfile"
 cat >"$case7/bin/caddy" <<'FAKE_CADDY'
 #!/usr/bin/env bash
+printf '%s\n' "$*" >>"${CADDY_CALLS:?}"
 printf 'v2.7.6\n'
 FAKE_CADDY
 cat >"$case7/bin/systemctl" <<'FAKE_SYSTEMCTL'
 #!/usr/bin/env bash
+printf '%s\n' "$*" >>"${SERVICE_CALLS:?}"
 case $1 in
-show)
-    [[ $* == *LoadState* && $* == *caddy.service* ]] && { printf 'loaded\n'; exit 0; }
-    printf '4321\n'
-    ;;
 is-active)
     [[ $2 == --quiet ]] && exit 0
     printf 'active\n'
@@ -195,9 +190,17 @@ esac
 exit 0
 FAKE_SYSTEMCTL
 chmod +x "$case7/bin/caddy" "$case7/bin/systemctl"
-if ! out=$(PATH="$case7/bin:$PATH" bash "$case7/root/etc/sing-box/sh/sing-box.sh" fix-caddyfile 2>&1); then
-    fail "sing-box.sh fix-caddyfile failed (rc=$?): $out"
-fi
-[[ -s $case7/root/etc/caddy/Caddyfile ]] || fail "fix-caddyfile did not create Caddyfile"
+for command in "install-caddy" "fix-caddyfile" "update caddy" "start caddy" "stop caddy" "restart caddy"; do
+    : >"$case7/caddy-calls"
+    : >"$case7/service-calls"
+    if out=$(CADDY_CALLS="$case7/caddy-calls" SERVICE_CALLS="$case7/service-calls" PATH="$case7/bin:$PATH" \
+        bash "$case7/root/etc/sing-box/sh/sing-box.sh" $command 2>&1); then
+        fail "removed command '$command' succeeded: $out"
+    fi
+    [[ $out == *'无法识别'* ]] || fail "removed command '$command' was not rejected as unknown: $out"
+    [[ ! -s $case7/caddy-calls ]] || fail "removed command '$command' invoked Caddy: $(<"$case7/caddy-calls")"
+    ! grep -Fq caddy "$case7/service-calls" || fail "removed command '$command' touched the Caddy service: $(<"$case7/service-calls")"
+done
+[[ $(cat "$case7/root/etc/caddy/Caddyfile") == '# user caddy' ]] || fail 'removed command modified Caddyfile'
 
 echo "PASS: tests-trailing-exit-codes"
