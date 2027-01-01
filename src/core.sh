@@ -93,73 +93,6 @@ if [[ ${is_core_defer_modules:-0} != 1 ]]; then
     core_load_modules
 fi
 
-create_caddy_config() {
-    shared_config_lock || { err "${shared_config_error:-无法获取公共配置锁}"; return 1; }
-    load caddy.sh
-    if ! caddy_tx_begin; then
-        shared_config_unlock
-        err "无法备份 Caddy 配置."
-        return 1
-    fi
-    if [[ $is_install_caddy || ! -s $is_caddyfile ]]; then
-        if ! caddy_config new || [[ ! -f $is_caddyfile ]]; then
-            caddy_tx_restore
-            caddy_tx_cleanup
-            shared_config_unlock
-            err "无法创建 Caddy 主配置文件."
-            return 1
-        fi
-    fi
-    if [[ ! $(grep -F "$is_caddy_conf" "$is_caddyfile" 2>/dev/null) ]]; then
-        local caddyfile_content
-        caddyfile_content=$(cat "$is_caddyfile"; printf 'import %s/*.conf\n' "$is_caddy_conf")
-        if ! caddy_write_atomic "$is_caddyfile" <<<"$caddyfile_content"; then
-            caddy_tx_restore
-            caddy_tx_cleanup
-            shared_config_unlock
-            err "无法更新 Caddy 主配置文件."
-            return 1
-        fi
-    fi
-    if [[ ! -d $is_caddy_conf ]] && ! mkdir -p "$is_caddy_conf"; then
-        caddy_tx_restore
-        caddy_tx_cleanup
-        shared_config_unlock
-        err "无法创建 Caddy 配置目录."
-        return 1
-    fi
-    local caddy_create_cfg=${is_config_name:-${is_config_file:-}}
-    if [[ $caddy_create_cfg && ! $(meta_get "$caddy_create_cfg" '.caddy_https_port') ]]; then
-        local caddy_create_port=${is_node_https_port:-$is_https_port}
-        if ! meta_set "$caddy_create_cfg" caddy_https_port "$caddy_create_port"; then
-            caddy_tx_restore
-            caddy_tx_cleanup
-            shared_config_unlock
-            err "无法保存 Caddy 端口配置."
-            return 1
-        fi
-    fi
-    if ! caddy_config "$1" || [[ ! -s $is_caddy_conf/${host}.conf ]]; then
-        caddy_tx_restore
-        caddy_tx_cleanup
-        shared_config_unlock
-        err "无法创建 Caddy 站点配置文件."
-        return 1
-    fi
-    if [[ $old_host && $old_host != "$host" ]] && ! caddy_sync_host_site "$old_host"; then
-        caddy_tx_restore
-        caddy_tx_cleanup
-        shared_config_unlock
-        err "无法更新旧域名 Caddy 站点配置."
-        return 1
-    fi
-    caddy_apply_restart "Caddy 配置已更新" || {
-        shared_config_unlock
-        return 1
-    }
-    shared_config_unlock
-}
-
 rebuild_runtime_config() {
     local candidate_config
     shared_config_lock || { err "${shared_config_error:-无法获取公共配置锁}"; return 1; }
@@ -184,16 +117,6 @@ rebuild_runtime_config() {
     rm -f "$candidate_config"
     shared_config_unlock
     manage_restart_checked "" "公共配置已更新" || return 1
-}
-
-install_caddy() {
-    _green "\n安装 Caddy 实现自动配置 TLS.\n"
-    load download.sh
-    download caddy
-    load systemd.sh
-    install_service caddy &>/dev/null
-    is_caddy=1
-    _green "安装 Caddy 成功.\n"
 }
 
 reinstall_script() {
@@ -291,7 +214,7 @@ change_labels=(
     "更改目标端口"
     "更改密钥"
     "更改 SNI"
-    "更改反向代理域名"
+    ""
     "更改用户名"
     "更改节点名称"
     "更改节点出站方式"
@@ -1164,9 +1087,8 @@ main() {
         return
     }
     case $1 in
-    a | add | gen | no-auto-tls)
+    a | add | gen)
         [[ $1 == 'gen' ]] && is_gen=1
-        [[ $1 == 'no-auto-tls' ]] && is_no_auto_tls=1
         add "${@:2}"
         ;;
     bin | pbk | check | completion | format | generate | geoip | geosite | merge | rule-set | run | tools)
@@ -1246,9 +1168,6 @@ main() {
             shared_config_unlock
         fi
         manage_restart_checked "" "配置操作已保存" || return 1
-        if [[ $is_del_host ]]; then
-            manage_restart_checked caddy "Caddy 配置已更新" || return 1
-        fi
         return 0
         ;;
     dns)
