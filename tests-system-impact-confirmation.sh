@@ -13,12 +13,6 @@ setup_case_env() {
 
     setup_entry_install "$repo_root" "$root" "$case_dir/bin"
 
-    cat >"$sh_dir/src/bbr.sh" <<'TEST_BBR'
-_try_enable_bbr() {
-    printf 'bbr-applied\n' >>"${TEST_BBR_EFFECT:?}"
-}
-TEST_BBR
-
     cat >"$root/etc/sing-box/bin/sing-box" <<'FAKE_CORE'
 #!/usr/bin/env bash
 case $1 in
@@ -77,79 +71,6 @@ FAKE_SLEEP
     printf '%s\n' "$case_dir"
 }
 
-run_bbr_confirmation_case() {
-    local case_dir entry input output
-    case_dir=$(setup_case_env bbr)
-    entry="$case_dir/root/etc/sing-box/sh/sing-box.sh"
-    export SERVICE_LOG="$case_dir/service.log"
-    export TEST_STATE_FILE="$case_dir/service.state"
-    printf 'active\n' >"$TEST_STATE_FILE"
-    export TEST_BBR_EFFECT="$case_dir/bbr-effect"
-
-    for input in y Y n N '' 0 no 'Y '; do
-        rm -f "$TEST_BBR_EFFECT"
-        output=$(printf '5\n3\n%s\n0\n0\n' "$input" | PATH="$case_dir/bin:$PATH" bash "$entry" 2>&1)
-        [[ $output == *'操作对象：系统内核拥塞控制（BBR）'* ]] || fail "BBR input '$input' did not identify BBR: $output"
-        [[ $output == *'主要影响：修改 /etc/sysctl.conf 中的拥塞控制与队列设置'* ]] || fail "BBR input '$input' did not explain impact: $output"
-        [[ $output == *'是否重启核心：否'* ]] || fail "BBR input '$input' did not state no restart: $output"
-        if [[ $input == y || $input == Y ]]; then
-            [[ -f $TEST_BBR_EFFECT ]] || fail "BBR input '$input' did not apply BBR: $output"
-        else
-            [[ ! -e $TEST_BBR_EFFECT ]] || fail "BBR input '$input' applied BBR: $output"
-            [[ $output == *'已取消'* ]] || fail "BBR input '$input' did not report cancellation: $output"
-            [[ $output != *'按回车返回菜单。'* ]] || fail "BBR input '$input' left an extra pause after cancellation: $output"
-        fi
-    done
-}
-
-run_dns_confirmation_case() {
-    local case_dir entry spec branch choice address target answer input output
-    case_dir=$(setup_case_env dns)
-    entry="$case_dir/root/etc/sing-box/sh/sing-box.sh"
-    local config_json="$case_dir/root/etc/sing-box/config.json"
-    export SERVICE_LOG="$case_dir/service.log"
-    export TEST_STATE_FILE="$case_dir/service.state"
-    printf 'active\n' >"$TEST_STATE_FILE"
-
-    for spec in 'custom|6|h3://dns.google/dns-query|DNS 配置：h3://dns.google/dns-query' 'none|7||DNS 配置：不设置'; do
-        IFS='|' read -r branch choice address target <<<"$spec"
-        for answer in y n; do
-            printf '%s\n' '{"dns":{"servers":[{"tag":"old"}]},"route":{"default_domain_resolver":"old"},"outbounds":[{"tag":"direct","type":"direct"}]}' >"$config_json"
-            : >"$SERVICE_LOG"
-            if [[ $branch == custom ]]; then
-                if [[ $answer == y ]]; then
-                    input=$(printf '5\n1\n%s\n%s\n%s\n\n0\n0\n' "$choice" "$address" "$answer")
-                else
-                    input=$(printf '5\n1\n%s\n%s\n%s\n0\n0\n0\n' "$choice" "$address" "$answer")
-                fi
-            else
-                if [[ $answer == y ]]; then
-                    input=$(printf '5\n1\n%s\n%s\n\n0\n0\n' "$choice" "$answer")
-                else
-                    input=$(printf '5\n1\n%s\n%s\n0\n0\n0\n' "$choice" "$answer")
-                fi
-            fi
-            output=$(printf '%s' "$input" | PATH="$case_dir/bin:$PATH" bash "$entry" 2>&1)
-            [[ $output == *"操作对象：$target"* ]] || fail "DNS $branch/$answer did not identify target: $output"
-            [[ $output == *'是否重启核心：是'* ]] || fail "DNS $branch/$answer did not state restart: $output"
-            if [[ $answer == y ]]; then
-                grep -Fq 'restart sing-box' "$SERVICE_LOG" || fail "DNS $branch/y did not restart core: $(cat "$SERVICE_LOG")"
-                if [[ $branch == custom ]]; then
-                    jq -e '.dns.servers[0].type == "h3" and .dns.servers[0].server == "dns.google"' "$config_json" >/dev/null || fail 'custom DNS was not applied'
-                else
-                    jq -e '.dns == {} and (.route | has("default_domain_resolver") | not)' "$config_json" >/dev/null || fail 'no-DNS selection was not applied'
-                fi
-            else
-                jq -e '.dns.servers[0].tag == "old" and .route.default_domain_resolver == "old"' "$config_json" >/dev/null || fail "DNS $branch/$answer changed config"
-                ! grep -Fq 'restart' "$SERVICE_LOG" || fail "DNS $branch/$answer restarted core"
-                [[ $output == *'已取消'* ]] || fail "DNS $branch/$answer did not report the cancellation: $output"
-                [[ $(grep -Fc '请选择 DNS' <<<"$output") == 2 ]] || fail "DNS $branch/$answer did not return to the DNS selection list: $output"
-                [[ $output != *'按回车返回菜单。'* ]] || fail "DNS $branch/$answer must not leave the DNS selection after cancellation: $output"
-            fi
-        done
-    done
-}
-
 run_block_cn_confirmation_case() {
     local case_dir entry spec initial action object impact answer output
     case_dir=$(setup_case_env block-cn)
@@ -165,7 +86,7 @@ run_block_cn_confirmation_case() {
             : >"$SERVICE_LOG"
             printf '%s\n' '{"dns":{},"route":{"rules":[]},"outbounds":[{"tag":"direct","type":"direct"}]}' >"$case_dir/root/etc/sing-box/config.json"
             if [[ $initial == enabled ]]; then : >"$marker"; else rm -f "$marker"; fi
-            output=$(printf '5\n4\n%s\n0\n0\n' "$answer" | PATH="$case_dir/bin:$PATH" bash "$entry" 2>&1)
+            output=$(printf '5\n2\n%s\n0\n0\n' "$answer" | PATH="$case_dir/bin:$PATH" bash "$entry" 2>&1)
             [[ $output == *"操作对象：$object"* ]] || fail "block-cn $action/$answer did not identify target: $output"
             [[ $output == *"主要影响：$impact"* ]] || fail "block-cn $action/$answer did not explain impact: $output"
             [[ $output == *'是否重启核心：是'* ]] || fail "block-cn $action/$answer did not state restart: $output"
@@ -272,11 +193,9 @@ run_cli_no_confirmation_case() {
     local case_dir entry output command
     case_dir=$(setup_case_env cli)
     entry="$case_dir/root/etc/sing-box/sh/sing-box.sh"
-    local config_json="$case_dir/root/etc/sing-box/config.json"
     export SERVICE_LOG="$case_dir/service.log"
     export TEST_STATE_FILE="$case_dir/service.state"
     printf 'active\n' >"$TEST_STATE_FILE"
-    export TEST_BBR_EFFECT="$case_dir/bbr-effect"
 
     cat >"$case_dir/bin/wget" <<'FAKE_WGET'
 #!/usr/bin/env bash
@@ -289,20 +208,15 @@ FAKE_WGET
     chmod +x "$case_dir/bin/wget"
 
     : >"$SERVICE_LOG"
-    printf '%s\n' '{"dns":{"servers":[{"tag":"old"}]},"route":{"default_domain_resolver":"old"},"outbounds":[{"tag":"direct","type":"direct"}]}' >"$config_json"
 
-    for command in 'update core' 'dns none' 'bbr' 'stop' 'restart'; do
+    for command in 'update core' 'stop' 'restart'; do
         output=$(PATH="$case_dir/bin:$PATH" bash "$entry" $command </dev/null 2>&1) || fail "CLI '$command' failed: $output"
         [[ $output != *'系统影响确认'* && $output != *'[y/N]'* && $output != *'确认执行上述操作'* ]] || fail "CLI '$command' added interactive confirmation: $output"
     done
-    [[ -f $TEST_BBR_EFFECT ]] || fail 'CLI bbr did not apply BBR'
-    grep -Fq 'restart sing-box' "$SERVICE_LOG" || fail 'CLI dns/restart did not restart sing-box'
+    grep -Fq 'restart sing-box' "$SERVICE_LOG" || fail 'CLI restart did not restart sing-box'
     grep -Fq 'stop sing-box' "$SERVICE_LOG" || fail 'CLI stop did not stop sing-box'
-    jq -e '.dns == {} and (.route | has("default_domain_resolver") | not)' "$config_json" >/dev/null || fail 'CLI DNS action did not keep its existing behavior'
 }
 
-run_bbr_confirmation_case
-run_dns_confirmation_case
 run_block_cn_confirmation_case
 run_update_confirmation_case
 run_service_confirmation_case

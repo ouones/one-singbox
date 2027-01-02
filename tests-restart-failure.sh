@@ -132,7 +132,6 @@ assert_cli_restart_failure() {
 
 # 1. Critical write paths via sing-box.sh CLI
 assert_cli_restart_failure log-info sing-box '已更新 Log 设定为' log info
-assert_cli_restart_failure dns-set sing-box '已更新 DNS 为' dns set 1.1.1.1
 assert_cli_restart_failure relay-add sing-box '端口转发配置添加成功' relay add 12000 203.0.113.10 20000
 assert_cli_restart_failure relay-del sing-box '已删除端口转发配置:' relay delete 12000
 assert_cli_restart_failure node-add sing-box '' add ss 21001 secret aes-128-gcm
@@ -140,16 +139,16 @@ assert_cli_restart_failure dd-node sing-box '已删除:' dd Shadowsocks-21001.js
 assert_cli_restart_failure block-cn sing-box '' block-cn enable
 
 # 2. Interactive menu write path surfaces restart failure before returning to menu
-menu_case=$(setup_entry_fixture menu-dns 0)
+menu_case=$(setup_entry_fixture menu-block-cn 0)
 menu_entry="$menu_case/root/etc/sing-box/sh/sing-box.sh"
 menu_log="$menu_case/service.log"
 : >"$menu_log"
-menu_out=$(printf '5\n1\n1\ny\n\n0\n0\n' | FAIL_UNIT=sing-box SERVICE_LOG="$menu_log" PATH="$menu_case/bin:$PATH" bash "$menu_entry" 2>&1)
+menu_out=$(printf '5\n2\ny\n\n0\n0\n' | FAIL_UNIT=sing-box SERVICE_LOG="$menu_log" PATH="$menu_case/bin:$PATH" bash "$menu_entry" 2>&1)
 menu_rc=$?
-[[ $menu_rc == 0 ]] || fail "menu-dns: parent menu should resume cleanly after pause (rc=$menu_rc): $menu_out"
-[[ $menu_out == *'服务重启失败'* ]] || fail "menu-dns: interactive DNS write did not surface restart failure: $menu_out"
-[[ $menu_out != *'已更新 DNS 为'* ]] || fail "menu-dns: printed success despite restart failure: $menu_out"
-[[ $menu_out == *'按回车返回菜单。'* ]] || fail "menu-dns: did not pause for user to read restart failure: $menu_out"
+[[ $menu_rc == 0 ]] || fail "menu-block-cn: parent menu should resume cleanly after pause (rc=$menu_rc): $menu_out"
+[[ $menu_out == *'服务重启失败'* ]] || fail "menu-block-cn: interactive block-cn write did not surface restart failure: $menu_out"
+[[ $menu_out != *'已启用屏蔽回国流量'* ]] || fail "menu-block-cn: printed success despite restart failure: $menu_out"
+[[ $menu_out == *'按回车返回菜单。'* ]] || fail "menu-block-cn: did not pause for user to read restart failure: $menu_out"
 
 # 3. is_dont_auto_exit=1 failure paths must return non-zero without fallthrough or lock leaks
 dd_empty_case=$(setup_entry_fixture dd-empty 0)

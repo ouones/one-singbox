@@ -182,7 +182,7 @@ run_uninstall_confirmation_matrix() {
                 log_limit_remove() { printf "logs\n" >>"$CASE_DIR/uninstall-effects"; }
                 load() { [[ $1 == log.sh ]] && return 0; . "$is_sh_dir/src/$1"; }
                 is_main_menu
-            ' <<<$'8\n'"$input"$'\n0\n' 2>&1
+            ' <<<$'7\n'"$input"$'\n0\n' 2>&1
         )
         [[ $output == *'sing-box 程序、服务和配置'* && $output == *'日志维护服务及日志'* && $output == *'one-singbox 程序、脚本和快捷命令'* ]] || fail "input '$input' did not explain the core/script removal scope: $output"
         [[ $output != *'请选择卸载范围'* && $output != *'Caddy'* && $output != *'/etc/caddy'* ]] || fail "input '$input' must not offer a Caddy scope choice or mention Caddy: $output"
@@ -233,7 +233,7 @@ printf "RELOADED_PANEL\n"' "$case_dir/reinstall/sing-box" "$case_dir/reinstall/s
                 is_openrc=
                 touch "$is_core_dir/qrcode-dependency-checked"
                 is_main_menu
-            ' <<<$'5\n6\n'"$input"$'\n0\n0\n' 2>&1
+            ' <<<$'5\n4\n'"$input"$'\n0\n0\n' 2>&1
         )
         [[ $output == *'sing-box 程序、服务和配置'* && $output == *'日志维护服务及日志'* && $output == *'one-singbox 程序、脚本和快捷命令'* ]] || fail "input '$input' did not explain the reinstall removal scope: $output"
         [[ $output != *'Caddy'* && $output != *'/etc/caddy'* ]] || fail "input '$input' must not mention Caddy: $output"

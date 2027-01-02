@@ -56,7 +56,6 @@ show_help() {
             "   change [name] note [备注内容 | --clear]          更改或清空节点备注 (仅 one-singbox 内可见)"
             "   note [name] [备注内容 | --clear]                 快捷更改或清空节点备注\n"
             "进阶:"
-            "   dns [...]                                       设置 DNS"
             "   dd, ddel [name...]                              删除多个配置**"
             "   fix [name]                                      修复一个配置"
             "   fix-all                                         修复全部配置"
@@ -84,7 +83,6 @@ show_help() {
             "   gen [...]                                       同等于 add, 但只显示 JSON 内容, 不创建文件, 测试使用"
             # "   xapi [...]                                      同等于 $is_core api, 但 API 后端使用当前运行的 $is_core_name 服务\n"
             "其他:"
-            "   bbr                                             启用 BBR, 如果支持"
             "   bin [...]                                       运行 $is_core_name 命令, 例如: $is_core bin help"
             "   [...] [...]                                     兼容绝大多数的 $is_core_name 命令, 例如: $is_core_name generate uuid"
             "   h, help                                         显示此帮助界面\n"
@@ -97,18 +95,4 @@ show_help() {
         ;;
 
     esac
-}
-
-about() {
-    ####### 要点13脸吗只会改我链接的小人 #######
-    unset c n m s b
-    msg
-    msg "one-singbox 脚本版本: $is_sh_ver"
-    msg "sing-box 内核版本: $is_core_ver"
-    msg "项目源码: $(msg_ul "https://github.com/${is_sh_repo}")"
-    msg "问题反馈: $(msg_ul "https://github.com/${is_sh_repo}/issues")"
-    msg "sing-box 文档: $(msg_ul https://sing-box.sagernet.org/)"
-    msg "sing-box 内核源码: $(msg_ul "https://github.com/${is_core_repo}")"
-    msg
-    ####### 要点13脸吗只会改我链接的小人 #######
 }

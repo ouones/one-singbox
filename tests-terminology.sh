@@ -59,6 +59,15 @@ for caddy_file in src/init.sh src/core.sh src/download.sh src/systemd.sh; do
     fi
 done
 
+# About, DNS settings, and BBR are fully removed from production code.
+[[ ! -e $repo_root/src/dns.sh ]] || fail 'src/dns.sh must be removed'
+[[ ! -e $repo_root/src/bbr.sh ]] || fail 'src/bbr.sh must be removed'
+for removed_file in src/init.sh src/core.sh src/help.sh; do
+    if removed_refs=$(grep -n -E 'dns\.sh|bbr\.sh|_try_enable_bbr|dns_set|about\(' "$repo_root/$removed_file"); then
+        fail "$removed_file still contains removed feature references: $removed_refs"
+    fi
+done
+
 # Release package layout: build a temporary archive from the workflow's own file list.
 package_command=$(sed -n 's/^[[:space:]]*tar zcvf \.release-artifacts\/code\.tar\.gz \(.*\)$/\1/p' "$repo_root/.github/workflows/release.yml")
 [[ -n $package_command ]] || fail 'release workflow is missing the code.tar.gz packaging command'
@@ -118,12 +127,15 @@ for removed in 'Caddy' 'caddy' 'fix-caddyfile' 'install-caddy' 'host-test' 'upda
 done
 [[ $help_output == *'u, update [core | sh] [ver]'* ]] || fail 'help is missing the remaining update syntax'
 [[ $help_output == *'start, stop, restart'* ]] || fail 'help is missing the remaining service commands'
-
-about_entry=$(setup_cli_fixture "$layout_dir/about-case")
-about_output=$(printf '7\n\n0\n' | PATH="$layout_dir/about-case/bin:$PATH" bash "$about_entry" 2>&1) \
-    || fail "entry about failed: $about_output"
-[[ $about_output == *'sing-box 内核版本: 1.14.4'* ]] || fail "about page is missing the sing-box version: $about_output"
-[[ $about_output != *'Caddy'* && $about_output != *'caddy'* ]] || fail "about page still mentions Caddy: $about_output"
+for removed in 'dns [...]' 'bbr '; do
+    [[ $help_output != *"$removed"* ]] || fail "help still advertises removed entry: $removed"
+done
+for removed_cmd in dns bbr; do
+    if removed_output=$(PATH="$layout_dir/help-case/bin:$PATH" bash "$help_entry" "$removed_cmd" </dev/null 2>&1); then
+        fail "entry $removed_cmd should fail as an unknown command: $removed_output"
+    fi
+    [[ $removed_output == *"无法识别 ($removed_cmd)"* ]] || fail "entry $removed_cmd should report an unknown command: $removed_output"
+done
 
 run_cli_case() {
     local repo_dir=$1

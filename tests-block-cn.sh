@@ -565,7 +565,7 @@ jq -e '.dns.servers | any(.tag == "local" and .type == "local")' "$is_config_jso
 main block-cn off 2>&1 >/dev/null
 [[ ! -f "$is_core_dir/.block-cn-enabled" ]] || fail "ensure block-cn disabled initially"
 
-menu_in=$'4\ny\n\n4\ny\n\n0\n'
+menu_in=$'2\ny\n\n2\ny\n\n0\n'
 menu_out=$(printf '%s' "$menu_in" | system_tools_menu 2>&1)
 [[ $menu_out == *"屏蔽回国流量（未启用）"* ]] || fail "menu should show '屏蔽回国流量（未启用）': $menu_out"
 [[ $menu_out == *"已启用屏蔽回国流量"* ]] || fail "menu output should contain '已启用屏蔽回国流量': $menu_out"
@@ -574,7 +574,7 @@ menu_out=$(printf '%s' "$menu_in" | system_tools_menu 2>&1)
 block_cn_is_enabled && fail "block-cn should be disabled after toggling back"
 
 reset_service_log
-printf '4\ny\n\n0\n' | system_tools_menu 2>&1 >/dev/null
+printf '2\ny\n\n0\n' | system_tools_menu 2>&1 >/dev/null
 block_cn_is_enabled || fail "block-cn should be enabled after menu toggle"
 [[ -f "$is_core_dir/.block-cn-enabled" ]] || fail "flag file should exist after menu toggle to enable"
 [[ $(restart_count) -ge 1 ]] || fail "menu toggle to enable must restart service"
@@ -582,7 +582,7 @@ jq -e '.http_clients | any(.tag == "direct-client")' "$is_config_json" >/dev/nul
 jq -e '.route.rule_set | any(.tag == "geosite-cn")' "$is_config_json" >/dev/null || fail "geosite-cn must exist after menu enable"
 
 reset_service_log
-printf '4\ny\n\n0\n' | system_tools_menu 2>&1 >/dev/null
+printf '2\ny\n\n0\n' | system_tools_menu 2>&1 >/dev/null
 block_cn_is_enabled && fail "block-cn should be disabled after second menu toggle"
 [[ ! -f "$is_core_dir/.block-cn-enabled" ]] || fail "flag file must be removed after menu toggle to disable"
 [[ $(restart_count) -ge 1 ]] || fail "menu toggle to disable must restart service"

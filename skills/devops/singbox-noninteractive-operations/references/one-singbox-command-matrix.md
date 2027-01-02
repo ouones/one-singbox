@@ -109,12 +109,10 @@ delete-and-recreate transaction with restoration on failure.
 ## Runtime and maintenance
 
 ```text
-dns <selector|set> [value]
 status
 start
 stop
 restart
-bbr
 log [trace|debug|info|warn|error|fatal|panic|none|del]
 update [core|sh] [version]
 update.sh

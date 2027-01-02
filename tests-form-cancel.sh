@@ -76,25 +76,6 @@ output=$(change node.json entry auto 2>&1); status=$?
 [[ $output == *'已更新入口地址为'* ]] || fail "entry auto does not report the new site address: $output"
 CASE
 
-# Custom DNS cancel never rewrites the runtime DNS configuration.
-CORE_FILE=$core_file timeout 60 bash <<'CASE' || exit 1
-source "$CORE_FILE"
-init_core_case
-is_config_json=$case_dir/core/config.json
-is_core_ver=1.50.0
-printf '{"dns":{},"outbounds":[{"tag":"direct","type":"direct"}]}\n' >"$is_config_json"
-cp "$is_config_json" "$case_dir/config.before"
-load dns.sh
-fail() { echo "FAIL($CORE_FILE): $*"; exit 1; }
-
-output=$(printf '6\n0\n' | dns_set 2>&1); status=$?
-[[ $status != 0 ]] || fail "custom DNS cancel must not report success: $output"
-[[ $output == *'提示：输入 0 或 q 取消当前操作'* ]] || fail "custom DNS form does not explain how to cancel: $output"
-[[ $output == *'已取消当前操作，未改动任何配置。'* ]] || fail "custom DNS cancel is not reported: $output"
-[[ $output != *'系统影响确认'* ]] || fail "custom DNS cancel still asked for a restart confirmation: $output"
-cmp -s "$case_dir/config.before" "$is_config_json" || fail "custom DNS cancel rewrote the runtime config"
-CASE
-
 # A malformed or missing proxy link is re-prompted; 0/q return to the mode list.
 CORE_FILE=$core_file timeout 60 bash <<'CASE' || exit 1
 source "$CORE_FILE"

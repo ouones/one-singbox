@@ -204,17 +204,10 @@ JSON
         information='问题反馈:'
         parent_count=2
         ;;
-    about)
-        output=$(printf '7\n\n0\n' | PATH="$case_dir/bin:$PATH" bash "$entry" 2>&1)
-        status=$?
-        first_prompt='------------- one-singbox script'
-        information='项目源码:'
-        parent_count=2
-        ;;
     esac
 
     [[ $status == 0 ]] || fail "$page info page did not exit cleanly: status=$status output=$output"
-    if [[ $page == help || $page == about ]]; then
+    if [[ $page == help ]]; then
         [[ $output != *'Caddy'* ]] || fail "$page info page must not mention Caddy: $output"
     fi
     [[ $(grep -o -- "$first_prompt" <<<"$output" | wc -l) == "$parent_count" ]] || fail "$page Enter did not return to parent menu: $output"
@@ -232,6 +225,5 @@ run_custom_update_no_change_case
 run_status_color_case
 run_information_page_case node
 run_information_page_case help
-run_information_page_case about
 
 echo 'PASS: interaction results pause, explain outcomes, and return to the correct parent menu'
