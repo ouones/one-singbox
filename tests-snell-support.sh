@@ -508,7 +508,7 @@ grep -q 'add snell \[port\] \[psk\] \[version\]' "$repo_root/src/help.sh" || fai
 grep -q '1.14.0' "$repo_root/src/help.sh" || fail "src/help.sh should document the Snell version floor"
 grep -q 'mode \[name\]' "$repo_root/src/help.sh" || fail "src/help.sh should document mode command"
 grep -q 'Snell' "$repo_root/README.md" || fail "README.md should document Snell"
-grep -q 'sb add snell' "$repo_root/README.md" || fail "README.md should document Snell add syntax"
+grep -q 'sb add snell' "$repo_root/docs/usage.md" || fail "docs/usage.md should document Snell add syntax"
 grep -q '1.14.0' "$repo_root/README.md" || fail "README.md should document the Snell version floor"
 grep -q 'Snell v6' "$repo_root/README.md" || fail "README.md should document Snell v6"
 
