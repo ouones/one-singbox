@@ -287,10 +287,10 @@ grep -q 'relay delete \[local-port\]' "$repo_root/src/help.sh" || fail "help.sh 
 grep -q '防火墙' "$repo_root/src/help.sh" || fail "help.sh missing firewall warning"
 grep -q 'ACL' "$repo_root/src/help.sh" || fail "help.sh missing ACL warning"
 
-grep -qE 'relay add.*(\[local-port\]|本地端口)?' "$repo_root/README.md" || fail "README missing relay add"
+grep -qE 'sb relay add' "$repo_root/docs/usage.md" || fail "docs/usage.md missing relay add"
 grep -q 'relay list' "$repo_root/README.md" || fail "README missing relay list"
-grep -qE 'relay info.*(\[local-port\]|本地端口)' "$repo_root/README.md" || fail "README missing relay info"
-grep -qE 'relay delete.*(\[local-port\]|本地端口)' "$repo_root/README.md" || fail "README missing relay delete"
+grep -qE 'sb relay info (\[local-port\]|本地端口)' "$repo_root/docs/usage.md" || fail "docs/usage.md missing relay info"
+grep -qE 'sb relay delete (\[local-port\]|本地端口)' "$repo_root/docs/usage.md" || fail "docs/usage.md missing relay delete"
 grep -q '防火墙' "$repo_root/README.md" || fail "README missing firewall warning"
 grep -q 'ACL' "$repo_root/README.md" || fail "README missing ACL warning"
 grep -q '端口转发' "$repo_root/README.md" || fail "README missing interactive relay entry"
