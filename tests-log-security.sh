@@ -82,15 +82,6 @@ exec "$real_jq" "\$@"
 FAKE_JQ
 chmod +x "$fake_bin/jq"
 
-# Helper to verify shared_config_lock is released using an independent process
-assert_lock_free() {
-    local lock_file=$1/\.frontend-state/lock
-    local desc=$2
-    if [[ -e $lock_file ]]; then
-        flock -n "$lock_file" true || fail "shared_config_lock leaked ($desc)"
-    fi
-}
-
 # 1. High-level CLI tests for `main log ...`
 run_log_cases() {
     REPO_ROOT="$repo_root" FAKE_BIN="$fake_bin" REAL_JQ="$real_jq" bash <<'CASE'
@@ -169,114 +160,6 @@ if main log error >/dev/null 2>&1; then
 fi
 [[ ! -s $is_config_json ]] || fail "empty config should remain untouched"
 assert_lock_free "$is_core_dir" "after empty config in main log"
-CASE
-}
-
-# 2. High-level CLI tests for `main dns ...`
-run_dns_cases() {
-    REPO_ROOT="$repo_root" FAKE_BIN="$fake_bin" REAL_JQ="$real_jq" bash <<'CASE'
-set -o pipefail
-fail() { echo "FAIL(dns): $*" >&2; exit 1; }
-assert_lock_free() {
-    local lock_file=$1/.frontend-state/lock
-    local desc=$2
-    if [[ -e $lock_file ]]; then
-        flock -n "$lock_file" true || fail "shared_config_lock leaked ($desc)"
-    fi
-}
-
-case_dir=$(mktemp -d)
-trap 'rm -rf "$case_dir"' EXIT
-export PATH="$FAKE_BIN:$PATH"
-export SERVICE_LOG="$case_dir/service.log"
-: >"$SERVICE_LOG"
-
-source "$REPO_ROOT/src/core.sh"
-err() { echo "$*" >&2; [[ $is_dont_auto_exit ]] && return; exit 1; }
-is_core_dir="$case_dir/core"
-is_conf_dir="$case_dir/conf"
-is_log_dir="$case_dir/log"
-is_sh_dir="$REPO_ROOT"
-is_config_json="$case_dir/core/config.json"
-is_core_bin="$FAKE_BIN/sing-box"
-is_systemd=1
-is_dont_get_ip=1
-mkdir -p "$is_core_dir" "$is_conf_dir/.quan-meta" "$is_log_dir"
-
-base_cfg='{"dns":{},"route":{"rules":[]},"outbounds":[{"tag":"direct","type":"direct"}]}'
-
-# 2a. Parameterized jq with quotes, spaces, and special characters (new DNS schema >= 1.12)
-is_core_ver=1.14.0
-printf '%s\n' "$base_cfg" >"$is_config_json"
-tricky_udp='1.1.1.1",evil:"injected'
-main dns set "$tricky_udp" >/dev/null || fail "main dns set with tricky UDP string failed"
-wait
-"$REAL_JQ" -e --arg srv "$tricky_udp" \
-    '.dns.servers[0].type == "udp" and .dns.servers[0].server == $srv and (.dns.servers[0] | has("evil") | not)' \
-    "$is_config_json" >/dev/null || fail "DNS JSON broken or injected (new schema): $(cat "$is_config_json")"
-assert_lock_free "$is_core_dir" "after tricky UDP dns set"
-
-# With spaces in URL path and quotes
-printf '%s\n' "$base_cfg" >"$is_config_json"
-tricky_url='https://dns.example.test/query?x="1"&y=2 3'
-main dns set "$tricky_url" >/dev/null || fail "main dns set with tricky URL failed"
-wait
-"$REAL_JQ" -e '.dns.servers[0].type == "https" and .dns.servers[0].server == "dns.example.test"' \
-    "$is_config_json" >/dev/null || fail "DNS URL parsing failed with spaces/quotes: $(cat "$is_config_json")"
-
-# 2b. Lock release & temp cleanup on ALL failure branches with is_dont_auto_exit=1
-is_core_ver=1.14.0
-is_dont_auto_exit=1
-
-# Branch i: invalid DNS scheme in dns_set_server
-printf '%s\n' "$base_cfg" >"$is_config_json"
-cp "$is_config_json" "$case_dir/config.before"
-if main dns set 'ftp://bad.example/dns-query' >/dev/null 2>&1; then
-    fail "invalid DNS scheme must fail"
-fi
-cmp -s "$case_dir/config.before" "$is_config_json" || fail "invalid scheme modified config.json"
-assert_lock_free "$is_core_dir" "after invalid DNS scheme"
-shopt -s nullglob
-leftover=("$is_config_json".dns.*)
-shopt -u nullglob
-[[ ${#leftover[@]} -eq 0 ]] || fail "leftover dns temp files after invalid scheme: ${leftover[*]}"
-
-# Branch ii: jq failure during candidate config generation
-if FAKE_JQ_FAIL=1 main dns set 1.1.1.1 >/dev/null 2>&1; then
-    fail "main dns set must fail when jq fails"
-fi
-cmp -s "$case_dir/config.before" "$is_config_json" || fail "jq failure modified config.json"
-assert_lock_free "$is_core_dir" "after jq failure in main dns"
-shopt -s nullglob
-leftover=("$is_config_json".dns.*)
-shopt -u nullglob
-[[ ${#leftover[@]} -eq 0 ]] || fail "leftover dns temp files after jq failure: ${leftover[*]}"
-
-# Branch iii: sync_runtime_node_outbound_modes_unlocked failure (via sing-box check failure)
-if TEST_REJECT_CHECK=1 main dns set 1.1.1.1 >/dev/null 2>&1; then
-    fail "main dns set must fail when sync/check fails"
-fi
-cmp -s "$case_dir/config.before" "$is_config_json" || fail "sync failure modified config.json"
-assert_lock_free "$is_core_dir" "after sync failure in main dns"
-shopt -s nullglob
-leftover=("$is_config_json".dns.* "$is_config_json".tmp.*)
-shopt -u nullglob
-[[ ${#leftover[@]} -eq 0 ]] || fail "leftover temp files after sync failure: ${leftover[*]}"
-
-# Branch iv: mktemp failure
-mktemp() { return 1; }
-if main dns set 1.1.1.1 >/dev/null 2>&1; then
-    fail "main dns set must fail when mktemp fails"
-fi
-unset -f mktemp
-assert_lock_free "$is_core_dir" "after mktemp failure in main dns"
-
-# Verify subsequent lock-requiring operation succeeds immediately
-is_dont_auto_exit=
-main dns set 8.8.8.8 >/dev/null || fail "subsequent main dns set failed after earlier failures"
-wait
-"$REAL_JQ" -e '.dns.servers[0].server == "8.8.8.8"' "$is_config_json" >/dev/null \
-    || fail "subsequent main dns set did not update config"
 CASE
 }
 
@@ -381,6 +264,5 @@ CASE
 }
 
 run_log_cases || exit 1
-run_dns_cases || exit 1
 run_ip_cases || exit 1
-echo "PASS: tests-log-dns-security.sh"
+echo "PASS: tests-log-security.sh"

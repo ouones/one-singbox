@@ -493,10 +493,10 @@ set -o pipefail
 fail() { echo "FAIL(home-return-$MENU_CHOICE): $*" >&2; exit 1; }
 load_case_core "$CASE_DIR"
 
+[[ ${#mainmenu[@]} == 7 ]] || fail "home menu has 7 entries: ${mainmenu[*]}"
 [[ ${mainmenu[4]} == '系统工具' ]] || fail "home system tools label is clear: ${mainmenu[4]}"
 [[ ${mainmenu[5]} == '帮助与反馈' ]] || fail "home help label is clear: ${mainmenu[5]}"
-[[ ${mainmenu[6]} == '关于' ]] || fail "home about label is clear: ${mainmenu[6]}"
-[[ ${mainmenu[7]} == '卸载' ]] || fail "home uninstall label is clear: ${mainmenu[7]}"
+[[ ${mainmenu[6]} == '卸载' ]] || fail "home uninstall label is clear: ${mainmenu[6]}"
 
 case $MENU_CHOICE in
 1) input=$'1\n0\n0\n' ;;
@@ -530,71 +530,23 @@ set -o pipefail
 fail() { echo "FAIL(sys-settings): $*" >&2; exit 1; }
 load_case_core "$CASE_DIR"
 
-load() {
-    case $1 in
-    bbr.sh) _try_enable_bbr() { printf '已执行：启用 BBR\n'; } ;;
-    dns.sh) dns_set() { printf '已执行：DNS\n'; } ;;
-    *) . "$is_sh_dir/src/$1" ;;
-    esac
-}
 log_limit_set() { printf '已执行：日志上限\n'; }
 block_cn_menu_toggle() { printf '已执行：屏蔽回国流量\n'; }
 get() { printf '已执行：重装脚本\n'; }
 
-output=$(printf '1\n\n2\n\n3\ny\n\n4\ny\n\n6\n\n0\n6\n' | system_tools_menu 2>&1)
-for label in '配置 DNS' '设置日志上限' '启用 BBR' '屏蔽回国流量' 'REALITY SNI 测速优选与四重体检' '重装脚本'; do
+output=$(printf '1\n\n2\ny\n\n4\n\n0\n6\n' | system_tools_menu 2>&1)
+for label in '设置日志上限' '屏蔽回国流量' 'REALITY SNI 测速优选与四重体检' '重装脚本'; do
     [[ $output == *"$label"* ]] || fail "system settings show '$label': $output"
+done
+for removed in '配置 DNS' '启用 BBR'; do
+    [[ $output != *"$removed"* ]] || fail "system settings no longer show '$removed': $output"
 done
 [[ $output != *$'\n返回\n'* ]] || fail "system settings have no legacy return item: $output"
 [[ $output == *'0) 返回上级'* ]] || fail "system settings show the shared return item: $output"
 [[ $output == *'请选择系统工具操作'* ]] || fail "system settings prompt uses its menu name: $output"
-for result in '已执行：启用 BBR' '已执行：DNS' '已执行：日志上限' '已执行：屏蔽回国流量' '已执行：重装脚本'; do
+for result in '已执行：日志上限' '已执行：屏蔽回国流量' '已执行：重装脚本'; do
     [[ $output == *"$result"* ]] || fail "system setting choices keep the visible action '$result': $output"
 done
-CASE
-}
-
-run_dns_display_mapping_case() {
-    local case_dir
-    case_dir=$(init_isolated_env dns-mapping)
-    CASE_DIR="$case_dir" bash <<'CASE' || exit 1
-set -o pipefail
-fail() { echo "FAIL(dns-mapping): $*" >&2; exit 1; }
-export SERVICE_LOG="$CASE_DIR/service.log"
-load_case_core "$CASE_DIR"
-load dns.sh
-is_core_ver=1.16.0
-
-printf '%s\n' '{"dns":{"servers":[{"tag":"old"}]},"route":{"default_domain_resolver":"old"},"outbounds":[{"tag":"direct","type":"direct"}]}' >"$is_config_json"
-output=$(printf '6\nh3://dns.google/dns-query\ny\n' | dns_set 2>&1)
-for label in 'Cloudflare · 1.1.1.1' 'Google · 8.8.8.8' 'Google DNS over HTTP/3' 'Cloudflare DNS over HTTP/3' 'Cloudflare 家庭保护 DNS over HTTP/3'; do
-    [[ $output == *"$label"* ]] || fail "DNS menu shows label '$label': $output"
-done
-[[ $output == *'自定义 DNS 地址'* ]] || fail "DNS menu names custom DNS in Chinese: $output"
-[[ $output != *') set'* && $output != *') none'* ]] || fail "DNS menu hides internal option names: $output"
-jq -e '.dns.servers[0].type == "h3" and .dns.servers[0].server == "dns.google" and .route.default_domain_resolver == "dns"' "$is_config_json" >/dev/null || fail 'custom DNS selection still applies the entered address'
-[[ $output != *'已更新 DNS 为: none'* ]] || fail "custom DNS success output does not expose an internal option name: $output"
-
-printf '%s\n' '{"dns":{"servers":[{"tag":"old"}]},"route":{"default_domain_resolver":"old"},"outbounds":[{"tag":"direct","type":"direct"}]}' >"$is_config_json"
-output=$(printf '7\ny\n' | dns_set 2>&1)
-[[ $output == *'清除 DNS 配置'* ]] || fail "DNS menu names the disabled option in Chinese: $output"
-[[ $output != *') set'* && $output != *') none'* ]] || fail "DNS menu hides internal option names: $output"
-jq -e '.dns == {} and (.route | has("default_domain_resolver") | not)' "$is_config_json" >/dev/null || fail 'no-DNS selection still removes DNS configuration'
-[[ $output == *'已更新 DNS 为: '*'不设置'* ]] || fail "no-DNS result uses the display name: $output"
-
-printf '%s\n' '{"dns":{"servers":[{"tag":"old"}]},"route":{"default_domain_resolver":"old"},"outbounds":[{"tag":"direct","type":"direct"}]}' >"$is_config_json"
-output=$(dns_set none 2>&1)
-[[ $output == *'已更新 DNS 为: '*'none'* ]] || fail "CLI DNS success output keeps the argument value: $output"
-[[ $output != *'已更新 DNS 为: '*'不设置'* ]] || fail "CLI DNS success output does not use interactive display copy: $output"
-
-printf '%s\n' '{"dns":{"servers":[{"tag":"keep"}]},"route":{"default_domain_resolver":"keep"},"outbounds":[{"tag":"direct","type":"direct"}]}' >"$is_config_json"
-: >"$SERVICE_LOG"
-config_before=$(cat "$is_config_json")
-output=$(printf '0\n7\n' | dns_set 2>&1); status=$?
-[[ $status == 2 ]] || fail "0 returns from the DNS menu: status=$status output=$output"
-[[ $output == *'0) 返回上级'* ]] || fail "DNS menu shows the shared return item: $output"
-[[ $(cat "$is_config_json") == "$config_before" ]] || fail '0 must not modify DNS configuration'
-[[ ! -s $SERVICE_LOG ]] || fail '0 must not restart services'
 CASE
 }
 
@@ -800,7 +752,6 @@ for choice in 1 2 3 4 5 6; do
     run_home_return_case "$choice"
 done
 run_system_settings_case
-run_dns_display_mapping_case
 run_interactive_help_case
 run_uninstall_copy_case
 run_child_back_case
@@ -814,4 +765,4 @@ run_log_limit_prompt_case
 run_log_exit_prompt_case
 run_log_missing_cli_case
 
-echo 'PASS: terminal menu navigation, labels, DNS mapping, uninstall, and log prompts'
+echo 'PASS: terminal menu navigation, labels, uninstall, and log prompts'

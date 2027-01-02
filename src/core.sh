@@ -169,7 +169,6 @@ mainmenu=(
     "软件更新"
     "系统工具"
     "帮助与反馈"
-    "关于"
     "卸载"
 )
 info_list=(
@@ -939,7 +938,7 @@ update_menu() {
 system_tools_menu() {
     local choice_status
     while :; do
-        is_tmp_list=("配置 DNS" "设置日志上限" "启用 BBR" "屏蔽回国流量（$(block_cn_status_text)）" "--" "REALITY SNI 测速优选与四重体检" "--" "$(_red "重装脚本")")
+        is_tmp_list=("设置日志上限" "屏蔽回国流量（$(block_cn_status_text)）" "--" "REALITY SNI 测速优选与四重体检" "--" "$(_red "重装脚本")")
         if menu_select parent is_system_tool "\n请选择系统工具操作:\n" "${is_tmp_list[@]}"; then
             choice_status=0
         else
@@ -949,27 +948,19 @@ system_tools_menu() {
         [[ $choice_status == 0 ]] || return 1
         case $REPLY in
         1)
-            load dns.sh
-            menu_action dns_set
-            ;;
-        2)
             menu_action log_limit_set
             ;;
-        3)
-            load bbr.sh
-            menu_action menu_system_impact "系统内核拥塞控制（BBR）" "修改 /etc/sysctl.conf 中的拥塞控制与队列设置" "否" _try_enable_bbr
-            ;;
-        4)
+        2)
             if block_cn_is_enabled; then
                 menu_action menu_system_impact "停用屏蔽回国流量（block-cn）" "移除启用标记并重写运行时路由，恢复原有出站规则" "是" block_cn_menu_toggle
             else
                 menu_action menu_system_impact "启用屏蔽回国流量（block-cn）" "写入启用标记并按官方 @cn 规则集重写运行时路由" "是" block_cn_menu_toggle
             fi
             ;;
-        5)
+        3)
             menu_action sni_check_interactive
             ;;
-        6)
+        4)
             menu_action get reinstall
             ;;
         esac
@@ -1006,7 +997,7 @@ is_main_menu() {
         if menu_select root is_main_pick "" \
             "${mainmenu[0]}" "${mainmenu[1]}" "--" \
             "${mainmenu[2]}" "${mainmenu[3]}" "${mainmenu[4]}" "--" \
-            "${mainmenu[5]}" "${mainmenu[6]}" "$(_red "${mainmenu[7]}")"; then
+            "${mainmenu[5]}" "$(_red "${mainmenu[6]}")"; then
             menu_status=0
         else
             menu_status=$?
@@ -1021,8 +1012,7 @@ is_main_menu() {
         4) update_menu ;;
         5) system_tools_menu ;;
         6) msg "\n命令行帮助"; load help.sh; show_help; menu_pause ;;
-        7) load help.sh; about; menu_pause ;;
-        8)
+        7)
             # 卸载成功后脚本与菜单依赖已被移除，直接结束本次交互会话。
             run_interactive_operation uninstall
             action_status=$?
@@ -1039,7 +1029,7 @@ main() {
     if [[ ${is_core_defer_modules:-0} == 1 ]]; then
         case ${1:-} in
         h | help | --help | v | ver | version | s | status | start | stop | r | restart | \
-        bin | pbk | check | completion | format | generate | geoip | geosite | merge | rule-set | run | tools | bbr | log)
+        bin | pbk | check | completion | format | generate | geoip | geosite | merge | rule-set | run | tools | log)
             ;;
         *)
             core_load_modules
@@ -1065,10 +1055,6 @@ main() {
         else
             "$is_core_bin" "$is_run_command" "${@:2}"
         fi
-        ;;
-    bbr)
-        load bbr.sh
-        _try_enable_bbr
         ;;
     block-cn)
         block_cn_cli "${@:2}"
@@ -1134,10 +1120,6 @@ main() {
         fi
         manage_restart_checked "配置操作已保存" || return 1
         return 0
-        ;;
-    dns)
-        load dns.sh
-        dns_set "${@:2}"
         ;;
     debug)
         is_debug=1

@@ -280,10 +280,10 @@ init_entry() {
         init_core_ver
         core_status_read
         ;;
-    d | del | rm | dd | ddel | un | uninstall | dns)
+    d | del | rm | dd | ddel | un | uninstall)
         init_core_ver
         ;;
-    log | bbr)
+    log)
         init_core_ver
         is_core_defer_modules=1
         ;;

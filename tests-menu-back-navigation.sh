@@ -5,7 +5,6 @@ set -o pipefail
 
 repo_root=$(cd "$(dirname "$0")" && pwd)
 core_file="$repo_root/src/core.sh"
-dns_file="$repo_root/src/dns.sh"
 . "$(dirname "$0")/tests-common.sh"
 export -f init_core_case
 
@@ -139,34 +138,6 @@ output=$(printf '6\n0\n6\n0\n0\n' | add 2>&1); status=$?
 [[ $(grep -Fc '选择加密方式:' <<<"$output") == 2 ]] || fail "重新选择 Shadowsocks 后应再次显示加密方式: $output"
 [[ $(grep -Fc '已取消添加节点，返回节点管理菜单。' <<<"$output") == 1 ]] || fail "选择协议按 0 才提示取消添加节点: $output"
 [[ -z $(find "$is_conf_dir" -name '*.json' -print -quit) ]] || fail '取消添加不应写入节点配置'
-CASE
-
-# DNS 设置：取消自定义输入或取消系统影响确认均退回选择 DNS 列表。
-CORE_FILE=$core_file dns_file=$dns_file timeout 60 bash <<'CASE' || exit 1
-source "$CORE_FILE"
-source "$dns_file"
-init_core_case
-is_config_json=$case_dir/core/config.json
-is_core_ver=1.16.0
-fail() { echo "FAIL(dns-back): $*" >&2; exit 1; }
-reset_config() {
-    printf '%s\n' '{"dns":{"servers":[{"tag":"old"}]},"route":{"default_domain_resolver":"old"},"outbounds":[{"tag":"direct","type":"direct"}]}' >"$is_config_json"
-    config_before=$(cat "$is_config_json")
-}
-
-reset_config
-output=$(printf '6\n' | dns_set 2>&1); status=$?
-[[ $status == 1 ]] || fail "自定义输入取消后应退回选择 DNS 列表: status=$status output=$output"
-[[ $(grep -Fc '请选择 DNS' <<<"$output") == 2 ]] || fail "自定义输入取消应回到选择 DNS: $output"
-[[ $(grep -Fc '输入已结束，已取消当前操作。' <<<"$output") == 1 ]] || fail "取消自定义输入应提示一次: $output"
-[[ $(cat "$is_config_json") == "$config_before" ]] || fail '取消自定义输入不应改写 DNS 配置'
-
-reset_config
-output=$(printf '1\nn\n0\n' | dns_set 2>&1); status=$?
-[[ $status == 2 ]] || fail "系统影响确认取消后按 0 退回系统工具: status=$status output=$output"
-[[ $(grep -Fc '请选择 DNS' <<<"$output") == 2 ]] || fail "系统影响确认选 N 后应回到选择 DNS: $output"
-[[ $(grep -Fc '已取消。' <<<"$output") == 1 ]] || fail "系统影响确认取消应提示一次: $output"
-[[ $(cat "$is_config_json") == "$config_before" ]] || fail '取消系统影响确认不应改写 DNS 配置'
 CASE
 
 echo 'PASS: nested menus step back one level at a time'

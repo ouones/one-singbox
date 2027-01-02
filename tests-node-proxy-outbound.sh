@@ -1098,21 +1098,6 @@ sync-failure-no-restart)
     [[ $(restart_count) == 0 ]] || fail "sync failure must stop the caller before service restart"
     exit 0
     ;;
-dns-sync-fail)
-    jq '.outbound_mode="SS 出站" | .outbound_proxy={name:"broken",config:{type:"vless",server:"bad",server_port:443,uuid:"bad"}}' "$meta_file" >"$case_dir/meta.bad"
-    mv "$case_dir/meta.bad" "$meta_file"
-    cp "$is_config_json" "$case_dir/config.before"
-    dns_script="$(dirname "$CORE_FILE")/src/dns.sh"
-    [[ -f $dns_script ]] || dns_script="$(dirname "$CORE_FILE")/dns.sh"
-    source "$dns_script"
-    if change_output=$(dns_set none 2>&1); then
-        fail "DNS update with a broken active cache should fail"
-    fi
-    [[ $change_output == *"节点代理路由同步失败"* ]] || fail "DNS update should surface synchronization failure: $change_output"
-    cmp -s "$case_dir/config.before" "$is_config_json" || fail "failed DNS update must preserve the public config"
-    [[ $(restart_count) == 0 ]] || fail "DNS sync failure must stop before service restart"
-    exit 0
-    ;;
 lifecycle-port-migration|lifecycle-migration-check-fail|lifecycle-migration-restart-fail)
     proxy_config='{"type":"vless","server":"upstream.example.com","server_port":443,"uuid":"11111111-1111-4111-8111-111111111111","packet_encoding":"packetaddr","tls":{"enabled":true,"server_name":"sni.example.com","alpn":["h2","http/1.1"],"utls":{"enabled":true,"fingerprint":"chrome"}}}'
     jq --argjson config "$proxy_config" '.outbound_mode="VLESS 出站" | .outbound_proxy={name:"Extended cache",config:$config} | .custom="keep"' "$meta_file" >"$case_dir/meta.with-proxy"
@@ -1654,7 +1639,7 @@ if [[ ${1:-} ]]; then
 fi
 
 run_core_case "$repo_root/src/core.sh" happy || exit 1
-for scenario in parser-ss2022 ss-import-encoding ss-import-invalid parser-ss-encoding vless-menu vless-display-escaped-name vless-pcs-hex-compat vless-check-diagnostics vless-http-quic jq-budget reject-check restart-fail-recovered restart-fail-unrecovered inactive-service empty-mainpid legacy-migration legacy-migration-check-fail broken-cache-replace broken-cache-reuse missing-config-success missing-config-check-fail missing-config-restart-fail no-files-restart-fail config-install-failure file-restore-failure multiple-nodes tag-collision direct-switches compatibility-aliases openrc-success openrc-fail-recovered sync-failure-no-restart dns-sync-fail lifecycle-port-migration lifecycle-migration-check-fail lifecycle-migration-restart-fail delete-proxy delete-sync-fail rebuild-preserves-cache lifecycle-protocol-migration new-node-default-outbound legacy-node-upgrade-default-outbound sniff-and-custom-rule-priority-block-cn-off sniff-and-relay-isolation-block-cn-on empty-nodes-sniff-handling block-cn-atomic-outbound-switch block-cn-multi-node-isolation-and-delete block-cn-atomic-switch-rollback direct-fallback-rule-order; do
+for scenario in parser-ss2022 ss-import-encoding ss-import-invalid parser-ss-encoding vless-menu vless-display-escaped-name vless-pcs-hex-compat vless-check-diagnostics vless-http-quic jq-budget reject-check restart-fail-recovered restart-fail-unrecovered inactive-service empty-mainpid legacy-migration legacy-migration-check-fail broken-cache-replace broken-cache-reuse missing-config-success missing-config-check-fail missing-config-restart-fail no-files-restart-fail config-install-failure file-restore-failure multiple-nodes tag-collision direct-switches compatibility-aliases openrc-success openrc-fail-recovered sync-failure-no-restart lifecycle-port-migration lifecycle-migration-check-fail lifecycle-migration-restart-fail delete-proxy delete-sync-fail rebuild-preserves-cache lifecycle-protocol-migration new-node-default-outbound legacy-node-upgrade-default-outbound sniff-and-custom-rule-priority-block-cn-off sniff-and-relay-isolation-block-cn-on empty-nodes-sniff-handling block-cn-atomic-outbound-switch block-cn-multi-node-isolation-and-delete block-cn-atomic-switch-rollback direct-fallback-rule-order; do
     echo "[src/core.sh: $scenario]"
     run_core_case "$repo_root/src/core.sh" "$scenario" || exit 1
 done
