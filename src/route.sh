@@ -115,33 +115,119 @@ block_cn_cleanup_legacy_whitelist() {
     return 0
 }
 
-block_cn_enable() {
+block_cn_restore_state() {
+    local backup_dir=$1 original_flag=$2 config_existed=$3
     local core_dir=${is_core_dir:-/etc/sing-box}
-    mkdir -p "$core_dir" || {
-        err "无法创建目录: $core_dir"
+    local flag="$core_dir/.block-cn-enabled"
+    local stage restore_failed=0
+    if (( original_flag == 1 )); then
+        if [[ -f $backup_dir/flag ]]; then
+            stage=$(mktemp "$flag.restore.XXXXXX")
+            if [[ ! $stage ]] || ! cp -p "$backup_dir/flag" "$stage" || ! mv -f "$stage" "$flag"; then
+                rm -f "${stage:-}"
+                restore_failed=1
+            fi
+        else
+            touch "$flag" || restore_failed=1
+        fi
+    else
+        rm -f "$flag" || restore_failed=1
+    fi
+    if (( config_existed == 1 )); then
+        if [[ -f $backup_dir/config.json ]]; then
+            stage=$(mktemp "$is_config_json.restore.XXXXXX")
+            if [[ ! $stage ]] || ! cp -p "$backup_dir/config.json" "$stage" || ! mv -f "$stage" "$is_config_json"; then
+                rm -f "${stage:-}"
+                restore_failed=1
+            fi
+        else
+            restore_failed=1
+        fi
+    else
+        rm -f "$is_config_json" || restore_failed=1
+    fi
+    return "$restore_failed"
+}
+
+block_cn_apply() {
+    local enable=$1
+    local core_dir=${is_core_dir:-/etc/sing-box}
+    local conf_dir=${is_conf_dir:-$core_dir/conf}
+    local flag="$core_dir/.block-cn-enabled"
+    local backup_dir original_flag=0 config_existed=0 sync_error='' restart_failed=0 restore_failed=0
+    local service_name=${is_core_name:-sing-box} log_hint='请查看服务日志' action_label=停用
+
+    [[ $enable == 1 ]] && action_label=启用
+    shared_config_lock || {
+        err "${shared_config_error:-无法获取公共配置锁}"
         return 1
     }
-    touch "$core_dir/.block-cn-enabled" || {
-        err "无法创建状态文件: $core_dir/.block-cn-enabled"
+    [[ -f $flag ]] && original_flag=1
+    [[ -f $is_config_json ]] && config_existed=1
+    backup_dir=$(mktemp -d "$core_dir/.block-cn-txn.XXXXXX") || {
+        shared_config_unlock
+        err "无法创建屏蔽回国流量事务临时目录"
         return 1
     }
-    block_cn_clean_all_legacy_inbounds "${is_conf_dir:-$core_dir/conf}"
-    sync_runtime_node_outbound_modes "$is_config_json" "$is_config_json" "${is_conf_dir:-$core_dir/conf}" 1 || {
-        rm -f "$core_dir/.block-cn-enabled"
-        err "同步运行时路由配置失败: ${runtime_sync_error:-未知错误}"
+    if { (( original_flag == 1 )) && ! cp -p "$flag" "$backup_dir/flag"; } ||
+        { (( config_existed == 1 )) && ! cp -p "$is_config_json" "$backup_dir/config.json"; }; then
+        rm -rf "$backup_dir"
+        shared_config_unlock
+        err "无法备份屏蔽回国流量配置"
         return 1
-    }
-    manage_restart_checked "屏蔽回国流量配置已更新" || return 1
+    fi
+    if (( enable == 1 )); then
+        if ! touch "$flag"; then
+            sync_error="无法创建状态文件: $flag"
+        else
+            block_cn_clean_all_legacy_inbounds "$conf_dir"
+            sync_runtime_node_outbound_modes_unlocked "$is_config_json" "$is_config_json" "$conf_dir" 1 || sync_error=${runtime_sync_error:-未知错误}
+        fi
+    else
+        if ! rm -f "$flag"; then
+            sync_error="无法移除状态文件: $flag"
+        else
+            sync_runtime_node_outbound_modes_unlocked "$is_config_json" "$is_config_json" "$conf_dir" 1 || sync_error=${runtime_sync_error:-未知错误}
+        fi
+    fi
+    if [[ -z $sync_error ]] && ! manage restart; then
+        restart_failed=1
+    fi
+    if [[ -n $sync_error || $restart_failed == 1 ]]; then
+        block_cn_restore_state "$backup_dir" "$original_flag" "$config_existed" || restore_failed=1
+        rm -rf "$backup_dir"
+        shared_config_unlock
+        if [[ -n $sync_error ]]; then
+            if (( restore_failed == 1 )); then
+                err "同步运行时路由配置失败: $sync_error；恢复原标记和原配置失败，请检查 $is_config_json 与 $flag"
+            else
+                err "同步运行时路由配置失败: $sync_error；已恢复原标记和原配置"
+            fi
+        else
+            if [[ $is_systemd ]]; then
+                log_hint="查看服务日志：journalctl -u ${is_core:-sing-box}.service -n 100 --no-pager"
+            elif [[ $is_openrc ]]; then
+                log_hint="查看服务错误日志：tail -n 100 ${is_log_dir:-/var/log/${is_core:-sing-box}}/error.log"
+            fi
+            if (( restore_failed == 1 )); then
+                err "屏蔽回国流量${action_label}时 ${service_name} 服务重启失败，请检查服务状态（${log_hint}）；恢复原标记和原配置失败，请检查 $is_config_json 与 $flag"
+            else
+                err "屏蔽回国流量${action_label}时 ${service_name} 服务重启失败，请检查服务状态（${log_hint}）；已恢复原标记和原配置"
+            fi
+        fi
+        return 1
+    fi
+    rm -rf "$backup_dir"
+    shared_config_unlock
+    return 0
+}
+
+block_cn_enable() {
+    block_cn_apply 1
 }
 
 block_cn_disable() {
-    local core_dir=${is_core_dir:-/etc/sing-box}
-    rm -f "$core_dir/.block-cn-enabled"
-    sync_runtime_node_outbound_modes "$is_config_json" "$is_config_json" "${is_conf_dir:-$core_dir/conf}" 1 || {
-        err "同步运行时路由配置失败: ${runtime_sync_error:-未知错误}"
-        return 1
-    }
-    manage_restart_checked "屏蔽回国流量配置已更新" || return 1
+    block_cn_apply 0
 }
 
 block_cn_toggle() {
