@@ -1,5 +1,7 @@
 # one-singbox
 
+<img src="assets/readme/hero.svg" width="100%" alt="one-singbox 一键安装与终端管理。输入 sb 打开面板，选择协议即可按提示创建节点。">
+
 ## 介绍
 
 **one-singbox 是一款面向 Linux 服务器的 sing-box 一键安装与终端管理工具。**
