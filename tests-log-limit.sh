@@ -173,7 +173,7 @@ FAKE_RC
             is_systemd=
             is_openrc=
             is_main_menu
-        ' _ "$menu_case_dir" "$repo_root" "$core_file" <<<$'5\n2\n\n\n0\n0\n' 2>&1
+        ' _ "$menu_case_dir" "$repo_root" "$core_file" <<<$'5\n1\n\n\n0\n0\n' 2>&1
     ) || fail 'menu navigation to log limit failed'
     [[ $menu_out == *'日志上限'* && $menu_out == *'输入日志上限'* ]] || fail "menu did not execute log limit setting: $menu_out"
     [[ $menu_out == *'已保留当前日志占用上限'* ]] || fail "menu does not report the preserved log limit: $menu_out"
@@ -303,7 +303,7 @@ FAKE_CORE
                 }
             fi
             is_main_menu
-        ' _ "$usage_case_dir" "$log_dir_arg" "$repo_root" "$core_file" <<<$'5\n2\n\n\n0\n0\n' 2>&1
+        ' _ "$usage_case_dir" "$log_dir_arg" "$repo_root" "$core_file" <<<$'5\n1\n\n\n0\n0\n' 2>&1
     }
 
     is_log_dir="$workdir/usage-log"

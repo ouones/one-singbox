@@ -64,9 +64,10 @@ CASE
 [[ $output == *'节点数量：2 | 日志占用：0.00 MB / 上限 200 MB'* ]] || fail "homepage combines node count and log usage on one line: $output"
 [[ $output != *'服务状态仅反映服务管理器结果，不代表外网连通性。'* ]] || fail "homepage should not carry the connectivity disclaimer: $output"
 [[ $output != *'问题反馈：'* ]] || fail "homepage should not carry the feedback link: $output"
-for item in '1) 节点管理' '2) 端口转发' '3) 内核服务' '4) 软件更新' '5) 系统工具' '6) 帮助与反馈' '7) 关于' '8) '; do
+for item in '1) 节点管理' '2) 端口转发' '3) 内核服务' '4) 软件更新' '5) 系统工具' '6) 帮助与反馈' '7) '; do
     [[ $output == *"$item"* ]] || fail "homepage missing menu entry '$item': $output"
 done
+[[ $output != *'关于'* ]] || fail "homepage must not show the removed about entry: $output"
 
 # Stopped service shows an action hint pointing at the kernel service menu.
 output=$(
